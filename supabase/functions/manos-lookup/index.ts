@@ -1,0 +1,87 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { Env, Listing, hrsa, mergeByPhone, placeForZip, samhsa, webSearch } from "./lookup.ts";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const DAILY_NEW_AREAS = 40;
+const FRESH_DAYS = 30;
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const env: Env = { BRAVE: Deno.env.get("BRAVE_API_KEY") || undefined, TAVILY: Deno.env.get("TAVILY_API_KEY") || undefined, GEMINI: Deno.env.get("GEMINI_API_KEY") || undefined };
+
+const db = async (path: string, init: RequestInit = {}) => {
+  const r = await fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json", ...(init.headers || {}) } });
+  if (!r.ok) throw new Error(`db ${r.status} ${path.split("?")[0]}`);
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+};
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+async function listings(areaId: string) {
+  const rows = await db(`manos_area_listings?area_id=eq.${encodeURIComponent(areaId)}&select=data`);
+  return (rows || []).map((r: any) => r.data);
+}
+async function saveListings(areaId: string, items: Listing[]) {
+  await db(`manos_area_listings?area_id=eq.${encodeURIComponent(areaId)}`, { method: "DELETE" });
+  if (items.length) await db("manos_area_listings", { method: "POST", body: JSON.stringify(items.map((d) => ({ area_id: areaId, id: d.id, source: String(d.source), data: d }))) });
+}
+async function takeBudget(): Promise<boolean> {
+  const day = new Date().toISOString().slice(0, 10);
+  const rows = await db(`manos_daily_budget?day=eq.${day}&select=new_areas`);
+  const n = rows?.[0]?.new_areas ?? 0;
+  if (n >= DAILY_NEW_AREAS) return false;
+  await db("manos_daily_budget", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ day, new_areas: n + 1 }) });
+  return true;
+}
+
+async function background(areaId: string, place: Awaited<ReturnType<typeof placeForZip>> & {}, instant: Listing[]) {
+  try {
+    const web = await webSearch(env, place);
+    await saveListings(areaId, mergeByPhone([instant, web]));
+    await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}`, { method: "PATCH", body: JSON.stringify({ status: "ready", note: null, updated_at: new Date().toISOString() }) });
+  } catch (e) {
+    await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}`, { method: "PATCH", body: JSON.stringify({ status: "error", note: String(e).slice(0, 200), updated_at: new Date().toISOString() }) });
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+  if (req.method !== "POST") return json({ status: "error", message: "Use POST." }, 405);
+  let zip = "";
+  try { zip = String((await req.json()).zip || ""); } catch { /* fall through */ }
+  if (!/^\d{5}$/.test(zip)) return json({ status: "error", message: "Enter a 5-digit ZIP code." }, 400);
+  try {
+    const known = await db(`manos_zip_areas?zip=eq.${zip}&select=area_id,manos_areas(status,updated_at,name)`);
+    let areaId: string | null = known?.[0]?.area_id ?? null;
+    let place = null as Awaited<ReturnType<typeof placeForZip>>;
+    if (!areaId) {
+      place = await placeForZip(zip);
+      if (!place) return json({ status: "error", message: "We could not find that ZIP code." });
+      areaId = place.areaId;
+      const ex = await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}&select=id`);
+      if (ex?.length) await db("manos_zip_areas", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ zip, area_id: areaId, lat: place.lat, lon: place.lon }) });
+    }
+    const area = (await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}&select=*`))?.[0];
+    if (area) {
+      const age = (Date.now() - new Date(area.updated_at).getTime()) / 86400000;
+      if (area.status === "ready" && age < FRESH_DAYS) return json({ status: "ready", area: area.name, listings: await listings(areaId) });
+      if (area.status === "pending" && age * 1440 < 5) return json({ status: "pending", area: area.name, listings: await listings(areaId) });
+    }
+    if (!place) place = await placeForZip(zip);
+    if (!place) return json({ status: "error", message: "We could not find that ZIP code." });
+    if (!(await takeBudget())) return json({ status: "busy", message: "Too many new areas today. Try again tomorrow, or call 211." });
+    await db("manos_areas", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ id: areaId, name: place.name, state: place.state, lat: place.lat, lon: place.lon, status: "pending", note: null, started_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
+    await db("manos_zip_areas", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ zip, area_id: areaId, lat: place.lat, lon: place.lon }) });
+    const [a, b] = await Promise.allSettled([samhsa(place), hrsa(place)]);
+    const instant = mergeByPhone([a.status === "fulfilled" ? a.value : [], b.status === "fulfilled" ? b.value : []]);
+    await saveListings(areaId, instant);
+    // @ts-ignore EdgeRuntime exists in Supabase
+    EdgeRuntime.waitUntil(background(areaId, place, instant));
+    return json({ status: "pending", area: place.name, listings: instant });
+  } catch (e) {
+    return json({ status: "error", message: "Lookup failed. Call 211 for local help." }, 200);
+  }
+});
