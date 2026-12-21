@@ -263,7 +263,7 @@ def site_name(title, url):
     return host
 
 
-def build(place, topics, per_topic, pause):
+def build(place, topics, per_topic, pause, zips=None, center=None, email=None):
     today = datetime.date.today().isoformat()
     place_key = re.sub(r"\s+(county|parish|borough)\b.*", "", place.split(",")[0].strip(), flags=re.I)
     search_log = []
@@ -416,6 +416,9 @@ def build(place, topics, per_topic, pause):
         "updated": today,
         "sourceNote": "DRAFT made by a tool. Not reviewed. Do not give this list to learners until a person has checked every entry.",
         "categoryOrder": GROUPS,
+        **({"zips": zips} if zips else {}),
+        **({"center": center} if center else {}),
+        **({"reportEmail": email} if email else {}),
         "resources": all_res,
         "leads": leads,
         "run": {"searches": search_log, "pagesRead": len(pages), "date": today},
@@ -442,12 +445,18 @@ def main():
     ap.add_argument("--out", default="draft.json")
     ap.add_argument("--season", choices=sorted(SEASON_TOPICS), help="add warming or cooling centers")
     ap.add_argument("--per-topic", type=int, default=3, help="pages to read for each topic")
+    ap.add_argument("--zips", help="comma list of ZIP codes this area covers, for the app's ZIP box")
+    ap.add_argument("--lat", type=float, help="latitude of the area center, for weather alerts")
+    ap.add_argument("--lon", type=float, help="longitude of the area center, for weather alerts")
+    ap.add_argument("--email", help="address for the app's 'Report a problem' button (it will be public)")
     ap.add_argument("--pause", type=float, default=1.2, help="seconds between searches (free plan limit)")
     a = ap.parse_args()
     topics = list(TOPICS)
     if a.season:
         topics.append(SEASON_TOPICS[a.season])
-    d = build(a.place, topics, a.per_topic, a.pause)
+    zips = [z.strip() for z in a.zips.split(",") if re.fullmatch(r"\d{5}", z.strip())] if a.zips else None
+    center = {"lat": a.lat, "lon": a.lon} if a.lat is not None and a.lon is not None else None
+    d = build(a.place, topics, a.per_topic, a.pause, zips, center, a.email)
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(d, f, indent=2, ensure_ascii=False)
     report(d)

@@ -21,6 +21,15 @@ export TAVILY_API_KEY="your key"
 python3 tools/draft/draft_region.py "Garfield County, Montana (Jordan)" --season winter --out draft.json
 ```
 
+To make a region file for the app's ZIP box, add the ZIP codes and the area's center point (for weather alerts). Add `--email` only if you want the "Report a problem" button to open an email to you. That address is public.
+
+```bash
+python3 tools/draft/draft_region.py "Garfield County, Montana (Jordan)" --zips 59337 --lat 47.33 --lon -106.9 --out regions/garfield-mt.json
+python3 tools/draft/build_index.py
+```
+
+See `regions/README.md` for the full steps.
+
 Use the full state name and the main town. A short name such as "Garfield County, MT" can find pages for other places.
 
 ## What every listing carries

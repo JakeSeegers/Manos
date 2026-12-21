@@ -248,6 +248,7 @@
       e: expiresAt,
       a: resourceData ? resourceData.area : '',
       u: resourceData ? resourceData.updated : '',
+      m: resourceData && resourceData.reportEmail ? resourceData.reportEmail : '',
       r: items
     };
   }
@@ -356,6 +357,11 @@
   };
 
   /* ---------------- validation & normalization of resource files ---------------- */
+  function validCenter(c) {
+    return !!c && typeof c === 'object' && isFinite(Number(c.lat)) && isFinite(Number(c.lon)) && c.lat !== '' && c.lon !== '' &&
+      Math.abs(Number(c.lat)) <= 90 && Math.abs(Number(c.lon)) <= 180;
+  }
+  function validEmail(e) { return typeof e === 'string' && /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e.trim()); }
   function validateResourceFile(data) {
     const errors = [], warnings = [];
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -375,6 +381,8 @@
         if (r.website && !/^https?:\/\//i.test(r.website)) warnings.push('The website for ' + label + ' does not start with http:// or https:// — the link may not work.');
       });
     }
+    if (data.center != null && !validCenter(data.center)) warnings.push('The "center" must look like {"lat": 42.28, "lon": -83.74}, so it was ignored. Weather alerts need it.');
+    if (data.reportEmail != null && !validEmail(data.reportEmail)) warnings.push('The "reportEmail" is not a valid email address, so it was ignored.');
     if (!Array.isArray(data.categoryOrder)) warnings.push("No 'categoryOrder' found — tabs will follow the order categories first appear in the file.");
     if (typeof data.area !== 'string' || !data.area.trim()) warnings.push("No 'area' name found — using 'Unnamed area'.");
     return { errors, warnings };
@@ -385,6 +393,8 @@
       updated: typeof data.updated === 'string' ? data.updated : '',
       sourceNote: typeof data.sourceNote === 'string' ? data.sourceNote : ''
     };
+    if (validCenter(data.center)) out.center = { lat: Number(data.center.lat), lon: Number(data.center.lon) };
+    if (validEmail(data.reportEmail)) out.reportEmail = String(data.reportEmail).trim();
     let order = Array.isArray(data.categoryOrder) ? data.categoryOrder.filter((c) => typeof c === 'string' && c.trim()) : [];
     const seen = new Set();
     order = order.filter((c) => (seen.has(c) ? false : seen.add(c)));
@@ -506,6 +516,8 @@
       '<li>' + I.users + '<div><strong>Private links</strong><p>Each package link uses a long random code created on this device. No server stores it, and nothing is tracked.</p></div></li>' +
       '<li>' + I.box + '<div><strong>Works offline</strong><p>Once loaded, everything runs on the device — no account, no signal needed.</p></div></li>' +
       '</ul>' +
+      zipFormHtml() +
+      '<div class="divider-or" aria-hidden="true">or, for instructors</div>' +
       '<div class="dropzone" id="dropzone">' + I.upload +
       '<p>Upload a resource file for your area<br />(.json)</p>' +
       '<button class="btn btn-primary" id="pick-file-btn" data-testid="button-upload">Choose file</button>' +
@@ -526,6 +538,7 @@
       '<div class="import-feedback" id="import-feedback"></div>' +
       '</div>';
 
+    bindZipForm(app);
     const fileInput = app.querySelector('#file-input');
     const dropzone = app.querySelector('#dropzone');
     app.querySelector('#pick-file-btn').addEventListener('click', () => fileInput.click());
@@ -597,9 +610,10 @@
         : '') +
       '<div class="page-head">' +
       '<h1 class="page-title">Resources</h1>' +
-      '<p class="page-sub">Tap a card for details. Long-press to add it to the package.</p>' +
+      '<p class="page-sub">Tap a card for details. Long-press to add it to the package. <a href="#/zip" data-testid="link-zip">Change ZIP code</a></p>' +
       '</div>' +
       crisisBarHtml() +
+      '<div id="weather-slot"></div>' +
       '<div class="search-wrap">' + I.search +
       '<input type="search" class="search-input" id="search-input" placeholder="Search name, service, phone…" aria-label="Search resources" value="' + esc(browseState.q) + '" data-testid="input-search" />' +
       '<button class="search-clear" id="search-clear" aria-label="Clear search" hidden>' + I.x + '</button>' +
@@ -652,10 +666,15 @@
         results.innerHTML = html;
       } else {
         tabs.hidden = false;
-        const list = resourceData.resources.filter((r) => r.category === browseState.tab);
-        results.innerHTML = list.length
+        const wl = weatherList();
+        const list = resourceData.resources.filter((r) => r.category === browseState.tab && wl.indexOf(r) === -1);
+        const wHtml = wl.length
+          ? '<h2 class="result-cat" style="font-size:var(--text-sm);font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--color-text-faint);margin:var(--space-2) 0 var(--space-3)">' +
+            (weatherState.kind === 'cold' ? 'Warming centers' : 'Cooling centers') + '</h2>' + wl.map(cardHtml).join('')
+          : '';
+        results.innerHTML = wHtml + (list.length
           ? list.map(cardHtml).join('')
-          : '<div class="empty-state">' + I.box + 'Nothing in this category yet.</div>';
+          : (wl.length ? '' : '<div class="empty-state">' + I.box + 'Nothing in this category yet.</div>'));
       }
       bindCards(results);
     }
@@ -669,7 +688,15 @@
     });
 
     pendingNotice = null;
+    app.__renderResults = renderResults;
     renderResults();
+    if (resourceData.center) {
+      paintWeather(app);
+      fetchWeather(resourceData.center).then((w) => {
+        weatherState = w;
+        if (app.isConnected && app.__renderResults === renderResults) paintWeather(app);
+      });
+    } else weatherState = null;
   }
 
   function cardHtml(r) {
@@ -723,6 +750,7 @@
       (r.phone ? '<a class="btn btn-primary" href="' + telHref(r.phone) + '">' + I.phone + callLabel(r.phone) + '</a>' : '') +
       (r.website ? '<a class="btn btn-secondary" href="' + esc(r.website) + '" target="_blank" rel="noopener">' + I.globe + 'Website</a>' : '') +
       (r.address ? '<a class="btn btn-secondary" href="' + mapsHref(r.address) + '" target="_blank" rel="noopener">' + I.pin + 'Directions</a>' : '') +
+      '<button class="btn btn-secondary" data-action="report">' + I.warn + 'Report a problem</button>' +
       '</div>';
     return (dl ? '<dl class="detail-grid">' + dl + '</dl>' : '') +
       (r.tags && r.tags.length ? '<div class="tag-row">' + r.tags.map((t) => '<span class="tag">' + esc(t) + '</span>').join('') + '</div>' : '') +
@@ -982,7 +1010,7 @@
     if (r.notes) rows += row(I.info, esc(r.notes));
     rows += row(I.clock, freshHtml(r));
     return (
-      '<article class="res-card">' +
+      '<article class="res-card" data-rid="' + esc(r.id || '') + '">' +
       '<h3>' + esc(r.name) + '</h3>' +
       (r.description ? '<p class="desc">' + esc(r.description) + '</p>' : '') +
       (rows ? '<div class="res-rows">' + rows + '</div>' : '') +
@@ -990,6 +1018,7 @@
       (r.phone ? '<a class="btn btn-primary" href="' + telHref(r.phone) + '">' + I.phone + callLabel(r.phone) + '</a>' : '') +
       (r.address ? '<a class="btn btn-secondary" href="' + mapsHref(r.address) + '" target="_blank" rel="noopener">' + I.pin + 'Map</a>' : '') +
       (r.website ? '<a class="btn btn-secondary" href="' + esc(r.website) + '" target="_blank" rel="noopener">' + I.globe + 'Website</a>' : '') +
+      '<button class="btn btn-secondary" data-action="report">' + I.warn + 'Report</button>' +
       '</div>' +
       '</article>'
     );
@@ -1171,6 +1200,198 @@
     toast('Backup downloaded');
   }
 
+
+  /* ---------------- ZIP lookup (static region files, no server) ---------------- */
+  const NATIONAL_FILE = {
+    area: 'National lines',
+    updated: '2026-12-21',
+    sourceNote: 'National helplines, checked against 988lifeline.org, crisistextline.org and 211.org on 2026-12-21.',
+    categoryOrder: ['Tonight', 'This week'],
+    resources: [
+      { id: 'national-988', name: '988 Suicide & Crisis Lifeline', category: 'Tonight', urgency: 'tonight', lastVerified: '2026-12-21',
+        description: 'Call or text 988 for suicide, mental health or substance use crisis. You can also chat online. Free and private.',
+        phone: '988', hours: '24/7', cost: 'Free', website: 'https://988lifeline.org', intake: 'Call or text 988. A trained counselor answers.', tags: ['crisis', 'national', '24-7'] },
+      { id: 'national-crisis-text-line', name: 'Crisis Text Line', category: 'Tonight', urgency: 'tonight', lastVerified: '2026-12-21',
+        description: 'Text HOME to 741741 to chat with a trained crisis counselor. Free and private.',
+        phone: 'Text HOME to 741741', hours: '24/7', cost: 'Free', website: 'https://www.crisistextline.org',
+        notes: 'Some prepaid phone plans block short codes. If the text fails, use the website chat.', tags: ['crisis', 'national', 'text', '24-7'] },
+      { id: 'national-211', name: '211 (United Way)', category: 'This week', urgency: 'this-week', lastVerified: '2026-12-21',
+        description: 'Call 211 to find local help with food, housing, bills, health care and mental health. Available in most of the US.',
+        phone: '211', hours: '24/7 in most areas', cost: 'Free', website: 'https://211.org',
+        notes: '211 cannot send emergency help. For an emergency, call 911.', tags: ['national', 'local help'] }
+    ]
+  };
+  function appBaseUrl() { return location.href.split('#')[0].replace(/index\.html$/, ''); }
+
+  async function loadRegionForZip(zip) {
+    if (!/^\d{5}$/.test(zip)) return { ok: false, msg: 'Enter a 5-digit ZIP code.' };
+    let index;
+    try {
+      const r = await fetch(appBaseUrl() + 'regions/index.json', { cache: 'no-cache' });
+      if (!r.ok) throw new Error('no index');
+      index = await r.json();
+    } catch (e) {
+      return { ok: false, msg: 'Could not load the area list. Check your connection and try again.' };
+    }
+    const regions = Array.isArray(index.regions) ? index.regions : [];
+    let hit = regions.find((r) => Array.isArray(r.zips) && r.zips.includes(zip));
+    if (!hit) {
+      let len = 0;
+      regions.forEach((r) => (Array.isArray(r.zipPrefixes) ? r.zipPrefixes : []).forEach((pre) => {
+        if (typeof pre === 'string' && zip.startsWith(pre) && pre.length > len) { hit = r; len = pre.length; }
+      }));
+    }
+    if (!hit || typeof hit.file !== 'string' || !/^regions\/[A-Za-z0-9._-]+\.json$/.test(hit.file)) {
+      const res = await importResourceText(JSON.stringify(NATIONAL_FILE), 'national');
+      if (res.ok) pendingNotice = ['There is no local list for ' + zip + ' yet. These are the national lines. Call 211 for local help.'];
+      return res.ok ? { ok: true, national: true } : { ok: false, msg: 'Something went wrong. Try again.' };
+    }
+    let text;
+    try {
+      const r = await fetch(appBaseUrl() + hit.file, { cache: 'no-cache' });
+      if (!r.ok) throw new Error('no file');
+      text = await r.text();
+    } catch (e) {
+      return { ok: false, msg: 'Could not load the list for this area. Check your connection and try again.' };
+    }
+    const res = await importResourceText(text, 'region');
+    if (!res.ok) return { ok: false, msg: 'The list for this area could not be read.' };
+    pendingNotice = res.warnings && res.warnings.length ? [res.warnings.join(' ')] : null;
+    return { ok: true, region: hit.name || hit.id };
+  }
+  function zipFormHtml() {
+    return '<form class="zip-form" id="zip-form" novalidate>' +
+      '<label for="zip-input"><strong>Find help near you</strong></label>' +
+      '<div class="zip-row"><input class="text-input" id="zip-input" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5" placeholder="ZIP code" aria-describedby="zip-msg" data-testid="input-zip" />' +
+      '<button class="btn btn-primary" type="submit" data-testid="button-zip">Find</button></div>' +
+      '<p class="hint" id="zip-msg" role="status">Your ZIP code stays on this device.</p></form>';
+  }
+  function bindZipForm(app) {
+    const form = app.querySelector('#zip-form');
+    if (!form) return;
+    const input = form.querySelector('#zip-input');
+    const msg = form.querySelector('#zip-msg');
+    input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 5); });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      msg.textContent = 'Looking…';
+      const res = await loadRegionForZip(input.value.trim());
+      if (!res.ok) { msg.textContent = res.msg; return; }
+      toast(res.national ? 'National lines loaded' : 'List loaded: ' + res.region);
+      if (location.hash === '#/' || location.hash === '') route(); else location.hash = '#/';
+    });
+  }
+  function renderZipPage(app) {
+    app.innerHTML =
+      '<a class="back-link" href="#/">' + I.back + 'Back to the list</a>' +
+      '<div class="page-head"><h1 class="page-title">Change area</h1>' +
+      '<p class="page-sub">Enter a ZIP code to load the list for that area.</p></div>' + zipFormHtml();
+    bindZipForm(app);
+  }
+
+  /* ---------------- weather alerts (National Weather Service, no key) ---------------- */
+  const WEATHER_MS = 15 * 60 * 1000;
+  const COLD_RE = /extreme cold|cold weather advisory|wind chill|freeze warning|hard freeze|winter storm warning|blizzard|ice storm/i;
+  const HEAT_RE = /extreme heat|excessive heat|heat advisory/i;
+  let weatherState = null;
+  function weatherKey(c) { return c.lat.toFixed(2) + ',' + c.lon.toFixed(2); }
+  async function fetchWeather(center) {
+    const key = weatherKey(center);
+    const cached = Store.get('rh.weather', null);
+    if (cached && cached.k === key && Date.now() - cached.t < WEATHER_MS) return cached.v;
+    if (navigator.onLine === false) return null;
+    try {
+      const r = await fetch('https://api.weather.gov/alerts/active?point=' + center.lat.toFixed(4) + ',' + center.lon.toFixed(4));
+      if (!r.ok) return null;
+      const d = await r.json();
+      const events = (d.features || []).map((f) => (f.properties && f.properties.event) || '').filter(Boolean);
+      const cold = events.find((x) => COLD_RE.test(x));
+      const heat = events.find((x) => HEAT_RE.test(x));
+      const v = { key: key, kind: cold ? 'cold' : heat ? 'heat' : null, event: cold || heat || '' };
+      Store.set('rh.weather', { k: key, t: Date.now(), v: v });
+      return v;
+    } catch (e) { return null; }
+  }
+  function weatherTag() {
+    if (!weatherState || !resourceData || !resourceData.center || weatherState.key !== weatherKey(resourceData.center)) return null;
+    return weatherState.kind === 'cold' ? 'warming-center' : weatherState.kind === 'heat' ? 'cooling-center' : null;
+  }
+  function weatherList() {
+    const tag = weatherTag();
+    return tag ? resourceData.resources.filter((r) => (r.tags || []).indexOf(tag) !== -1) : [];
+  }
+  function weatherBannerHtml() {
+    if (!weatherTag()) return '';
+    const cold = weatherState.kind === 'cold';
+    const n = weatherList().length;
+    return '<div class="banner warn" role="status">' + I.warn + '<span><strong>' + (cold ? 'Cold weather alert' : 'Heat alert') + ' for this area:</strong> ' + esc(weatherState.event) + '. ' +
+      (n ? (cold ? 'Warming centers' : 'Cooling centers') + ' are shown first.' : 'No ' + (cold ? 'warming' : 'cooling') + ' centers are listed here yet. Call 211 to ask.') + '</span></div>';
+  }
+  function paintWeather(app) {
+    if (!resourceData || !resourceData.center || !weatherState || weatherState.key !== weatherKey(resourceData.center)) return;
+    const slot = app.querySelector('#weather-slot');
+    if (!slot) return;
+    slot.innerHTML = weatherBannerHtml();
+    if (typeof app.__renderResults === 'function') app.__renderResults();
+  }
+
+  /* ---------------- report a problem (email draft or copy, no server) ---------------- */
+  function openModal(html) {
+    const old = document.getElementById('dialog-region');
+    const region = old.cloneNode(false);
+    old.replaceWith(region);
+    region.innerHTML = html;
+    region.classList.add('open');
+    const close = () => { region.classList.remove('open'); region.innerHTML = ''; };
+    region.addEventListener('click', (e) => { if (e.target === region || e.target.closest('[data-close]')) close(); });
+    region.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    return { region: region, close: close };
+  }
+  const REPORT_REASONS = ['The phone number is wrong', 'It is closed or has moved', 'The hours are wrong', 'The cost or insurance is wrong', 'Something else'];
+  function openReport(r, ctx) {
+    const m = openModal(
+      '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rep-title">' +
+      '<h2 id="rep-title">Report a problem</h2>' +
+      '<p><strong>' + esc(r.name) + '</strong></p>' +
+      '<div class="field"><label for="rep-reason">What is wrong?</label><select class="select" id="rep-reason">' +
+      REPORT_REASONS.map((x) => '<option>' + esc(x) + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label for="rep-note">Details (optional)</label>' +
+      '<textarea class="textarea" id="rep-note" maxlength="300" placeholder="For example: the new number is…"></textarea>' +
+      '<p class="hint">Do not include personal or medical details.</p></div>' +
+      '<div class="dialog-actions">' +
+      '<button class="btn btn-secondary" data-close="1">Cancel</button>' +
+      '<button class="btn btn-secondary" id="rep-copy">Copy report</button>' +
+      (ctx.email ? '<button class="btn btn-primary" id="rep-mail">Send by email</button>' : '') +
+      '</div></div>');
+    const text = () => [
+      'Problem with a listing',
+      'Listing: ' + r.name + (r.id ? ' (' + r.id + ')' : ''),
+      'Area: ' + (ctx.area || ''),
+      'Phone shown: ' + (r.phone || 'none'),
+      'Last verified: ' + (r.lastVerified || 'not recorded'),
+      'Problem: ' + m.region.querySelector('#rep-reason').value,
+      'Details: ' + (m.region.querySelector('#rep-note').value.trim() || 'none'),
+      'App: ' + appBaseUrl()
+    ].join('\n');
+    m.region.querySelector('#rep-reason').focus();
+    m.region.querySelector('#rep-copy').addEventListener('click', async () => {
+      const t = text();
+      try { await navigator.clipboard.writeText(t); }
+      catch (e) {
+        const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch (e2) {}
+        ta.remove();
+      }
+      m.close();
+      toast('Report copied. Send it to the person who gave you this list.');
+    });
+    const mail = m.region.querySelector('#rep-mail');
+    if (mail) mail.addEventListener('click', () => {
+      m.close();
+      location.href = 'mailto:' + ctx.email + '?subject=' + encodeURIComponent('Listing problem: ' + r.name) + '&body=' + encodeURIComponent(text());
+    });
+  }
+
   /* ---------------- global action delegation ---------------- */
   document.addEventListener('click', (e) => {
     const act = e.target.closest('[data-action]');
@@ -1178,6 +1399,20 @@
     const action = act.dataset.action;
     if (action === 'expand') { expandCard(act); return; }
     if (action === 'toggle-save') { toggleSave(act.closest('.card').dataset.id); return; }
+    if (action === 'report') {
+      const card = act.closest('.card, .res-card');
+      if (!card) return;
+      if (card.classList.contains('card')) {
+        const r = resourceData && resourceData.resources.find((x) => x.id === card.dataset.id);
+        if (r) openReport(r, { area: resourceData.area, email: resourceData.reportEmail || '' });
+      } else {
+        let d = null;
+        try { d = JSON.parse(document.getElementById('print-area').dataset.payload || 'null'); } catch (e2) {}
+        const r = d && (d.r || []).find((x) => x.id === card.dataset.rid);
+        if (r) openReport(r, { area: d.a || '', email: d.m || '' });
+      }
+      return;
+    }
     if (action === 'remove-item') {
       const id = act.closest('.pkg-item').dataset.id;
       toggleSave(id);
@@ -1301,6 +1536,10 @@
       case '#/settings':
         fab.hidden = true;
         renderSettings(app);
+        break;
+      case '#/zip':
+        fab.hidden = true;
+        renderZipPage(app);
         break;
       default:
         location.hash = '#/';

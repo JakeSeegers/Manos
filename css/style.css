@@ -742,3 +742,10 @@ a { color: inherit; }
 .ack-list { margin: 0.75rem 0; padding-left: 1.25rem; display: grid; gap: 0.5rem; line-height: 1.5; }
 .ack-check { display: flex; gap: 0.75rem; align-items: flex-start; margin: 1rem 0; cursor: pointer; line-height: 1.4; }
 .ack-check input { width: 24px; height: 24px; flex-shrink: 0; margin-top: 2px; accent-color: var(--color-primary); }
+
+/* ---- ZIP form ---- */
+.zip-form { display: grid; gap: 0.5rem; margin: 1rem 0; }
+.zip-row { display: flex; gap: 0.5rem; }
+.zip-row .text-input { flex: 1; font-size: 1.1rem; letter-spacing: 0.08em; }
+.zip-row .btn { flex-shrink: 0; }
+.page-sub a { color: var(--color-primary); font-weight: 600; }
