@@ -165,10 +165,12 @@ export function checkService(s: any, pageText: string): boolean {
   return true;
 }
 
-export async function webSearch(env: Env, p: Place, onStep: () => void = () => {}): Promise<Listing[]> {
+export type Stats = { searches: number; failed: number };
+export async function webSearch(env: Env, p: Place, stats: Stats = { searches: 0, failed: 0 }): Promise<Listing[]> {
   const where = p.name;
   const urls = new Map<string, string>();
   for (const t of TOPICS) {
+    stats.searches++;
     try {
       const h: Record<string, string> = {};
       if (env.BRAVE) h["X-Subscription-Token"] = env.BRAVE;
@@ -176,7 +178,7 @@ export async function webSearch(env: Env, p: Place, onStep: () => void = () => {
       for (const r of d?.web?.results || []) {
         if (!/\.(pdf|jpg|png)$/i.test(r.url) && !BLOCK_HOSTS.test(r.url)) urls.set(r.url, r.title || "");
       }
-    } catch { /* skip this topic */ }
+    } catch { stats.failed++; /* Brave refused or is out of credit */ }
     await new Promise((s) => setTimeout(s, 700));
   }
   const list = [...urls.keys()].slice(0, 24);
@@ -210,7 +212,6 @@ export async function webSearch(env: Env, p: Place, onStep: () => void = () => {
         }
       } catch { /* one bad page is fine */ }
     }));
-    onStep();
   }
   return [...found.values()];
 }

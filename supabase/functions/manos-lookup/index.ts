@@ -1,12 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { Env, Listing, hrsa, mergeByPhone, placeForZip, samhsa, webSearch } from "./lookup.ts";
+import { Env, Listing, Stats, hrsa, mergeByPhone, placeForZip, samhsa, webSearch } from "./lookup.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const DAILY_NEW_AREAS = 40;
+const DAILY_NEW_AREAS = 10;
+const MONTHLY_NEW_AREAS = 150; // about 900 Brave searches, inside the $5 free monthly credit
 const FRESH_DAYS = 30;
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -30,18 +31,29 @@ async function saveListings(areaId: string, items: Listing[]) {
 }
 async function takeBudget(): Promise<boolean> {
   const day = new Date().toISOString().slice(0, 10);
-  const rows = await db(`manos_daily_budget?day=eq.${day}&select=new_areas`);
-  const n = rows?.[0]?.new_areas ?? 0;
-  if (n >= DAILY_NEW_AREAS) return false;
-  await db("manos_daily_budget", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ day, new_areas: n + 1 }) });
+  const rows = await db(`manos_daily_budget?day=gte.${day.slice(0, 8)}01&select=day,new_areas,searches`);
+  const today = (rows || []).find((r: any) => r.day === day);
+  const month = (rows || []).reduce((n: number, r: any) => n + r.new_areas, 0);
+  const n = today?.new_areas ?? 0;
+  if (n >= DAILY_NEW_AREAS || month >= MONTHLY_NEW_AREAS) return false;
+  await db("manos_daily_budget", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ day, new_areas: n + 1, searches: today?.searches ?? 0 }) });
   return true;
+}
+async function countSearches(n: number) {
+  const day = new Date().toISOString().slice(0, 10);
+  const rows = await db(`manos_daily_budget?day=eq.${day}&select=new_areas,searches`);
+  await db("manos_daily_budget", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ day, new_areas: rows?.[0]?.new_areas ?? 0, searches: (rows?.[0]?.searches ?? 0) + n }) });
 }
 
 async function background(areaId: string, place: Awaited<ReturnType<typeof placeForZip>> & {}, instant: Listing[]) {
   try {
-    const web = await webSearch(env, place);
+    const stats: Stats = { searches: 0, failed: 0 };
+    const web = await webSearch(env, place, stats);
+    await countSearches(stats.searches);
     await saveListings(areaId, mergeByPhone([instant, web]));
-    await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}`, { method: "PATCH", body: JSON.stringify({ status: "ready", note: null, updated_at: new Date().toISOString() }) });
+    // If most searches failed (no key, no credit), keep the government results but retry in 12 hours.
+    const weak = stats.failed * 2 > stats.searches;
+    await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}`, { method: "PATCH", body: JSON.stringify({ status: weak ? "error" : "ready", note: weak ? "web search unavailable" : null, updated_at: new Date().toISOString() }) });
   } catch (e) {
     await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}`, { method: "PATCH", body: JSON.stringify({ status: "error", note: String(e).slice(0, 200), updated_at: new Date().toISOString() }) });
   }
@@ -68,6 +80,7 @@ Deno.serve(async (req) => {
     if (area) {
       const age = (Date.now() - new Date(area.updated_at).getTime()) / 86400000;
       if (area.status === "ready" && age < FRESH_DAYS) return json({ status: "ready", area: area.name, listings: await listings(areaId) });
+      if (area.status === "error" && age < 0.5) return json({ status: "ready", area: area.name, listings: await listings(areaId) });
       if (area.status === "pending" && age * 1440 < 5) return json({ status: "pending", area: area.name, listings: await listings(areaId) });
     }
     if (!place) place = await placeForZip(zip);
