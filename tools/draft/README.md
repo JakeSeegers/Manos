@@ -83,3 +83,15 @@ python3 enrich_llm.py draft.json --limit 3 --out enriched.json
 - The phone, `lastVerified` and urgency are not set by the model. Urgency comes from the tags by rule.
 - The checks catch invented facts. They cannot catch a page that says something wrong, so a person confirms.
 - Cloud sessions cannot save an Anthropic key as a network secret, so run this step locally.
+
+## Recording a confirmation (no login needed)
+
+After a person calls, visits or checks a listing's own website:
+
+```bash
+python3 tools/draft/confirm.py washtenaw-mi delonis-center --by "Jane Doe (MHFA instructor)" --method called
+python3 tools/draft/confirm.py washtenaw-mi --list-unverified    # see which listings no person has confirmed
+```
+
+It sets `confirmedBy` and `lastVerified` on the listing and adds a line to `regions/confirmations.jsonl`.
+The app then shows "Confirmed by Jane Doe (MHFA instructor), Dec 21, 2026". Merge the change to publish it.
