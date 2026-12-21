@@ -7,7 +7,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const DAILY_NEW_AREAS = 10;
-const MONTHLY_NEW_AREAS = 150; // about 900 Brave searches, inside the $5 free monthly credit
+const MONTHLY_NEW_AREAS = 60; // 14 Brave searches each, about 840, inside the $5 free monthly credit, inside the $5 free monthly credit
 const FRESH_DAYS = 30;
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -48,12 +48,12 @@ async function countSearches(n: number) {
 async function background(areaId: string, place: Awaited<ReturnType<typeof placeForZip>> & {}, instant: Listing[]) {
   try {
     const stats: Stats = newStats();
-    const web = await webSearch(env, place, stats);
+    const web = await webSearch(env, place, stats, async (_lv, found) => { await saveListings(areaId, mergeByPhone([instant, found])); });
     await countSearches(stats.searches);
     await saveListings(areaId, mergeByPhone([instant, web]));
     // If most searches failed (no key, no credit), keep the government results but retry in 12 hours.
     const weak = stats.failed * 2 > stats.searches || (stats.urls > 0 && stats.read === 0);
-    const summary = `searches ${stats.searches} (failed ${stats.failed}), pages ${stats.urls}, read ${stats.read}, services proposed ${stats.proposed}, kept ${stats.kept}${stats.err ? ", first error: " + stats.err : ""}`;
+    const summary = `searches ${stats.searches} (failed ${stats.failed}), pages ${stats.urls}, read ${stats.read}, services proposed ${stats.proposed}, kept ${stats.kept}, dropped: quote ${stats.dQuote}, phone ${stats.dPhone}, no phone ${stats.dNoPhone}, toll-free ${stats.dToll}, duplicate ${stats.dDup}; gemini slowed ${stats.limited}${stats.err ? ", first error: " + stats.err : ""}`;
     await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}`, { method: "PATCH", body: JSON.stringify({ status: weak ? "error" : "ready", note: summary, updated_at: new Date().toISOString() }) });
   } catch (e) {
     await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}`, { method: "PATCH", body: JSON.stringify({ status: "error", note: String(e).slice(0, 200), updated_at: new Date().toISOString() }) });

@@ -1260,21 +1260,29 @@
     const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
     if (!res.ok) return null;
     pendingNotice = [LIVE_NOTICE + (d.status === 'pending' ? ' We are still searching. More may be added in a few minutes.' : '')];
-    if (d.status === 'pending') pollLive(zip);
+    if (d.status === 'pending') pollLive(zip, d.listings.length);
     return { ok: true, region: d.area, live: true };
   }
-  function pollLive(zip) {
+  function pollLive(zip, known) {
     clearInterval(liveTimer);
-    let n = 0;
+    let n = 0, last = known || 0;
     liveTimer = setInterval(async () => {
-      if (++n > 30) { clearInterval(liveTimer); return; }
+      if (++n > 36) { clearInterval(liveTimer); return; }
       const d = await callLive(zip);
-      if (!d || d.status === 'error') { clearInterval(liveTimer); return; }
-      if (d.status === 'ready') {
-        clearInterval(liveTimer);
+      if (!d || d.status === 'error' || d.status === 'busy') { clearInterval(liveTimer); return; }
+      const count = Array.isArray(d.listings) ? d.listings.length : 0;
+      const done = d.status === 'ready';
+      if (count > last || done) {
+        const grew = count > last;
+        last = count;
         const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
-        if (res.ok) { pendingNotice = [LIVE_NOTICE]; toast('More results were added to your list.'); if (/^#\/(browse)?$|^$/.test(location.hash)) route(); }
+        if (res.ok) {
+          pendingNotice = [LIVE_NOTICE + (done ? '' : ' We are still searching. More may be added.')];
+          if (grew) toast('More results were added to your list.');
+          if (/^(#\/?(browse)?)?$/.test(location.hash)) route();
+        }
       }
+      if (done) clearInterval(liveTimer);
     }, 10000);
   }
 
