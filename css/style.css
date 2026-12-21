@@ -735,3 +735,10 @@ a { color: inherit; }
 .fresh.stale, .fresh.unverified { color: var(--color-warn); font-weight: 600; }
 .card-fresh { margin-top: 0.4rem; }
 @media print { .crisis-bar { border-color: #000; background: none; } }
+
+/* ---- risk notice popup ---- */
+.ack-dialog { max-height: 90vh; overflow-y: auto; }
+.ack-dialog .crisis-bar { margin: 0.75rem 0; }
+.ack-list { margin: 0.75rem 0; padding-left: 1.25rem; display: grid; gap: 0.5rem; line-height: 1.5; }
+.ack-check { display: flex; gap: 0.75rem; align-items: flex-start; margin: 1rem 0; cursor: pointer; line-height: 1.4; }
+.ack-check input { width: 24px; height: 24px; flex-shrink: 0; margin-top: 2px; accent-color: var(--color-primary); }

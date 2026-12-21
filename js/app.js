@@ -60,7 +60,7 @@
     return { get, set, remove, bytesUsed, isPersistent: () => persistent };
   })();
 
-  const KEYS = { resources: 'rh.resources', pkg: 'rh.package' };
+  const KEYS = { resources: 'rh.resources', pkg: 'rh.package', ack: 'rh.ack' };
   const RES_FIELDS = ['id', 'name', 'category', 'description', 'phone', 'altPhone', 'address', 'hours', 'eligibility', 'website', 'whatToBring', 'languages', 'notes', 'tags', 'cost', 'insurance', 'intake', 'lastVerified', 'urgency'];
   const URGENCY = { 'tonight': 'Tonight', 'this-week': 'This week', 'this-month': 'This month' };
   const NOTES_MAX = 500;
@@ -127,6 +127,54 @@
     return '<div class="crisis-bar" role="note"><strong>In crisis or thinking about suicide?</strong> ' +
       'Call <a href="tel:988">988</a> or <a href="sms:988">text 988</a>, any time. In an emergency, call <a href="tel:911">911</a>. ' +
       '<span>This list is not emergency care. Details change, so call to confirm.</span></div>';
+  }
+  /* Risk notice: the reader must accept it before they see a list. 988 stays usable inside it. */
+  const ACK_DAYS = 30;
+  let ackedThisSession = false;
+  function isAcknowledged() {
+    if (ackedThisSession) return true;
+    const a = Store.get(KEYS.ack, null);
+    return !!(a && a.t && (Date.now() - a.t) < ACK_DAYS * 86400000);
+  }
+  function requireAck(list) {
+    if (isAcknowledged()) return;
+    const old = document.getElementById('dialog-region');
+    const region = old.cloneNode(false); // drops listeners left by earlier dialogs
+    old.replaceWith(region);
+    const total = list.length;
+    const notChecked = list.filter((r) => freshness(r).state !== 'ok').length;
+    region.innerHTML =
+      '<div class="dialog ack-dialog" role="dialog" aria-modal="true" aria-labelledby="ack-title">' +
+      '<h2 id="ack-title">Before you continue</h2>' +
+      '<div class="crisis-bar" role="note"><strong>In crisis or thinking about suicide?</strong> Call <a href="tel:988">988</a> or <a href="sms:988">text 988</a> now. In an emergency, call <a href="tel:911">911</a>.</div>' +
+      '<p>This list was put together from public sources. It may be out of date or wrong.</p>' +
+      '<ul class="ack-list">' +
+      '<li>Phone numbers, hours and costs change. Call to confirm before you go.</li>' +
+      (total && notChecked ? '<li><strong>' + notChecked + ' of ' + total + ' listings</strong> have not been checked recently.</li>' : '') +
+      '<li>This list is not medical advice or emergency care. It does not endorse any service.</li>' +
+      '</ul>' +
+      '<label class="ack-check"><input type="checkbox" id="ack-box" /> <span>I understand. I will confirm details before I rely on them.</span></label>' +
+      '<div class="dialog-actions"><button class="btn btn-primary btn-block" id="ack-go" disabled>Continue</button></div>' +
+      '</div>';
+    region.classList.add('open');
+    const box = region.querySelector('#ack-box');
+    const go = region.querySelector('#ack-go');
+    box.focus();
+    box.addEventListener('change', () => { go.disabled = !box.checked; });
+    go.addEventListener('click', () => {
+      if (!box.checked) return;
+      ackedThisSession = true;
+      Store.set(KEYS.ack, { t: Date.now(), v: 1 });
+      region.classList.remove('open');
+      region.innerHTML = '';
+    });
+    region.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const f = Array.from(region.querySelectorAll('a, input, button:not([disabled])'));
+      if (!f.length) return;
+      if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+      else if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    });
   }
   function downloadFile(name, text, mime) {
     try {
@@ -914,6 +962,7 @@
 
     const stash = document.getElementById('print-area');
     stash.dataset.payload = JSON.stringify(data);
+    requireAck(resources);
   }
 
   function recipientCardHtml(r) {
@@ -1235,6 +1284,7 @@
       case '#/': case '': case '#':
         fab.hidden = false;
         renderBrowse(app);
+        requireAck(resourceData.resources);
         break;
       case '#/package':
         fab.hidden = true;
