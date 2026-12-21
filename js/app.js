@@ -609,6 +609,7 @@
       (pendingNotice && pendingNotice.length
         ? '<div class="banner warn" role="status">' + I.warn + '<span>' + esc(pendingNotice.join(' ')) + '</span></div>'
         : '') +
+      liveStatusHtml() +
       '<div class="page-head">' +
       '<h1 class="page-title">Resources</h1>' +
       '<p class="page-sub">Tap a card for details. Long-press to add it to the package. <a href="#/zip" data-testid="link-zip">Change ZIP code</a></p>' +
@@ -1225,7 +1226,7 @@
   function appBaseUrl() { return location.href.split('#')[0].replace(/index\.html$/, ''); }
 
   /* ---------------- live lookup for ZIPs with no hand-made list ---------------- */
-  const APP_VERSION = '1.4.1';
+  const APP_VERSION = '1.5.0';
   const LIVE_URL = 'https://kcsjdgpatoiprgvthdlc.supabase.co/functions/v1/manos-lookup';
   const LIVE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtjc2pkZ3BhdG9pcHJndnRoZGxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzMjYzNzYsImV4cCI6MjA5NTkwMjM3Nn0.1PhXbGVqftqZrJyuThq5ZlpQcKDwVUvRUJKG3W61ig4';
   const LIVE_NOTICE = 'Not confirmed by a person. This list was found automatically from public sources. Call to check before you rely on it.';
@@ -1256,12 +1257,43 @@
       categoryOrder: ['Tonight', 'This week', 'This month'],
       resources: NATIONAL_FILE.resources.concat(items) };
   }
+  /* The status bar stays on the list page until the search ends, so people can see it is still running. */
+  let liveStatus = null; // { state: 'searching' | 'done' | 'slow' | 'failed', count, area, version }
+  function liveStatusHtml() {
+    if (!liveStatus) return '';
+    const st = liveStatus, n = st.count + ' result' + (st.count === 1 ? '' : 's');
+    const ver = st.version ? ' (search version ' + st.version + ')' : '';
+    let cls = 'live-status', icon = '', msg = '';
+    if (st.state === 'searching') {
+      icon = '<span class="live-spin" aria-hidden="true"></span>';
+      msg = '<strong>Still searching your area.</strong> ' + n + ' so far. New results appear here by themselves. This can take 1 to 2 minutes.' + ver;
+    } else if (st.state === 'done') {
+      cls += ' is-done';
+      msg = '<strong>Search finished.</strong> ' + n + ' found for ' + esc(st.area || 'your area') + '. None are confirmed by a person. Call to check.' + ver;
+    } else if (st.state === 'slow') {
+      cls += ' is-warn';
+      msg = '<strong>The search is taking longer than usual.</strong> Showing ' + n + ' so far. Reopen the app later to see more, or call 211.' + ver;
+    } else {
+      cls += ' is-warn';
+      msg = '<strong>The search could not finish.</strong> Showing ' + n + '. Call 211 for more local help.' + ver;
+    }
+    return '<div class="' + cls + '" id="live-status" role="status" aria-live="polite">' + icon + '<span>' + msg + '</span></div>';
+  }
+  function paintLiveStatus() {
+    const el = document.getElementById('live-status');
+    const t = document.createElement('div');
+    t.innerHTML = liveStatusHtml();
+    if (el && t.firstChild) el.replaceWith(t.firstChild);
+    else if (el) el.remove();
+  }
+  function liveCount() { return Math.max(0, resourceData.resources.length - NATIONAL_FILE.resources.length); }
   async function liveLookup(zip) {
     const d = await callLive(zip);
     if (!d || (d.status !== 'ready' && d.status !== 'pending') || !Array.isArray(d.listings)) return null;
     const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
     if (!res.ok) return null;
-    pendingNotice = [LIVE_NOTICE + (d.status === 'pending' ? ' We are still searching. More may be added in a few minutes.' : '') + (d.version ? ' (Search version ' + d.version + ')' : '')];
+    pendingNotice = [LIVE_NOTICE];
+    liveStatus = { state: d.status === 'pending' ? 'searching' : 'done', count: liveCount(), area: d.area, version: d.version };
     if (d.status === 'pending') pollLive(zip, d.listings.length);
     return { ok: true, region: d.area, live: true };
   }
@@ -1269,9 +1301,12 @@
     clearInterval(liveTimer);
     let n = 0, last = known || 0;
     liveTimer = setInterval(async () => {
-      if (++n > 36) { clearInterval(liveTimer); return; }
+      if (!liveStatus) { clearInterval(liveTimer); return; }
+      // Stop before 5 minutes: after that the server treats the search as stuck and starts it again.
+      if (++n > 26) { clearInterval(liveTimer); liveStatus.state = 'slow'; paintLiveStatus(); return; }
       const d = await callLive(zip);
-      if (!d || d.status === 'error' || d.status === 'busy') { clearInterval(liveTimer); return; }
+      if (!liveStatus) return;
+      if (!d || d.status === 'error' || d.status === 'busy') { clearInterval(liveTimer); liveStatus.state = 'failed'; paintLiveStatus(); return; }
       const count = Array.isArray(d.listings) ? d.listings.length : 0;
       const done = d.status === 'ready';
       if (count > last || done) {
@@ -1279,8 +1314,11 @@
         last = count;
         const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
         if (res.ok) {
-          pendingNotice = [LIVE_NOTICE + (done ? '' : ' We are still searching. More may be added.') + (d.version ? ' (Search version ' + d.version + ')' : '')];
+          liveStatus.count = liveCount();
+          liveStatus.version = d.version || liveStatus.version;
+          if (done) { liveStatus.state = 'done'; liveStatus.area = d.area || liveStatus.area; }
           if (grew) toast('More results were added to your list.');
+          else if (done) toast('Search finished.');
           if (/^(#\/?(browse)?)?$/.test(location.hash)) route();
         }
       }
@@ -1289,6 +1327,7 @@
   }
 
   async function loadRegionForZip(zip) {
+    clearInterval(liveTimer); liveStatus = null;
     if (!/^\d{5}$/.test(zip)) return { ok: false, msg: 'Enter a 5-digit ZIP code.' };
     let index;
     try {
