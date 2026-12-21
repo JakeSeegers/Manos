@@ -60,7 +60,7 @@
     return { get, set, remove, bytesUsed, isPersistent: () => persistent };
   })();
 
-  const KEYS = { resources: 'rh.resources', pkg: 'rh.package', ack: 'rh.ack' };
+  const KEYS = { resources: 'rh.resources', pkg: 'rh.package', ack: 'rh.ack', mine: 'rh.mine' };
   const RES_FIELDS = ['id', 'name', 'category', 'description', 'phone', 'altPhone', 'address', 'hours', 'eligibility', 'website', 'whatToBring', 'languages', 'notes', 'tags', 'cost', 'insurance', 'intake', 'lastVerified', 'urgency', 'confirmedBy'];
   const URGENCY = { 'tonight': 'Tonight', 'this-week': 'This week', 'this-month': 'This month' };
   const NOTES_MAX = 500;
@@ -85,6 +85,15 @@
   }
   function persistPkg() { Store.set(KEYS.pkg, pkg); }
   function persistResources() { Store.set(KEYS.resources, resourceData); }
+  /* Resources people add themselves live in their own place, so a new ZIP or a new search never wipes them. */
+  function loadMine() { const m = Store.get(KEYS.mine, []); return Array.isArray(m) ? m.filter((r) => r && r.name) : []; }
+  function applyMine() {
+    if (!resourceData || !Array.isArray(resourceData.resources)) return;
+    const mine = loadMine();
+    resourceData.resources = resourceData.resources.filter((r) => !isMine(r)).concat(mine);
+    resourceData.categoryOrder = resourceData.categoryOrder || [];
+    mine.forEach((r) => { if (resourceData.categoryOrder.indexOf(r.category) === -1) resourceData.categoryOrder.push(r.category); });
+  }
 
   /* ---------------- utilities ---------------- */
   function esc(s) {
@@ -108,12 +117,18 @@
     try { return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); }
     catch (e) { return String(iso); }
   }
+  function isMine(r) { return !!r && typeof r.id === 'string' && r.id.indexOf('mine-') === 0; }
+  function isAutoFound(r) { return !!r && !r.lastVerified && /Not confirmed by a person/i.test(r.notes || ''); }
   /* How fresh is a listing? Old or missing dates tell the reader to call first. */
   const STALE_DAYS = 90;
   const STALE_DAYS_TONIGHT = 60;
   function freshness(r) {
     const d = r.lastVerified ? new Date(r.lastVerified + 'T00:00:00') : null;
-    if (!d || isNaN(d.getTime())) return { state: 'unverified', text: 'Not yet verified. Call to confirm.' };
+    if (isMine(r)) return { state: 'unverified', text: 'Added by you. Not checked by anyone else.' };
+    if (!d || isNaN(d.getTime())) {
+      if (isAutoFound(r)) return { state: 'unverified', text: r.phone ? 'Not confirmed by a person. Call this number first, or call together with the person.' : 'Not confirmed by a person. Check the link first.' };
+      return { state: 'unverified', text: 'Not yet verified. Call to confirm.' };
+    }
     const days = Math.floor((Date.now() - d.getTime()) / 86400000);
     const limit = r.urgency === 'tonight' ? STALE_DAYS_TONIGHT : STALE_DAYS;
     if (days > limit) return { state: 'stale', text: 'Last checked ' + days + ' days ago. Call to confirm.' };
@@ -238,6 +253,7 @@
           if (v == null || v === '' || (Array.isArray(v) && v.length === 0)) return;
           o[f] = v;
         });
+        if (isMine(r)) o.notes = (o.notes ? o.notes + ' ' : '') + 'Added by the person who shared this list. Not checked by anyone else.';
         return o;
       });
     const expiresAt = pkg.expiryDays ? new Date(Date.now() + pkg.expiryDays * 86400000).toISOString() : null;
@@ -437,6 +453,7 @@
       persistPkg();
     }
     resourceData = normalized;
+    applyMine();
     persistResources();
     return { ok: true, warnings, droppedFromPackage, count: normalized.resources.length, source: sourceLabel };
   }
@@ -612,7 +629,7 @@
       liveStatusHtml() +
       '<div class="page-head">' +
       '<h1 class="page-title">Resources</h1>' +
-      '<p class="page-sub">Tap a card for details. Long-press to add it to the package. <a href="#/zip" data-testid="link-zip">Change ZIP code</a></p>' +
+      '<p class="page-sub">Tap a card for details. Long-press to add it to the package. <a href="#/zip" data-testid="link-zip">Change ZIP code</a> · <a href="#/add" data-testid="link-add">Add your own</a></p>' +
       '</div>' +
       crisisBarHtml() +
       '<div id="weather-slot"></div>' +
@@ -752,10 +769,12 @@
       (r.phone ? '<a class="btn btn-primary" href="' + telHref(r.phone) + '">' + I.phone + callLabel(r.phone) + '</a>' : '') +
       (r.website ? '<a class="btn btn-secondary" href="' + esc(r.website) + '" target="_blank" rel="noopener">' + I.globe + 'Website</a>' : '') +
       (r.address ? '<a class="btn btn-secondary" href="' + mapsHref(r.address) + '" target="_blank" rel="noopener">' + I.pin + 'Directions</a>' : '') +
-      '<button class="btn btn-secondary" data-action="report">' + I.warn + 'Report a problem</button>' +
+      (isMine(r)
+        ? '<button class="btn btn-secondary" data-action="edit-mine">Edit</button><button class="btn btn-secondary" data-action="delete-mine">' + I.trash + 'Delete</button>'
+        : '<button class="btn btn-secondary" data-action="report">' + I.warn + 'Report a problem</button>') +
       '</div>';
     return (dl ? '<dl class="detail-grid">' + dl + '</dl>' : '') +
-      (r.tags && r.tags.length ? '<div class="tag-row">' + r.tags.map((t) => '<span class="tag">' + esc(t) + '</span>').join('') + '</div>' : '') +
+      (r.tags && r.tags.length ? '<div class="tag-row">' + r.tags.map((t) => '<button type="button" class="tag tag-btn" data-action="tag" data-tag="' + esc(t) + '" title="Show everything tagged ' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' : '') +
       actions;
   }
 
@@ -870,7 +889,9 @@
     const card = app.querySelector('#share-card');
     const tooLongForQr = url.length > 2900;
 
+    const unconfirmed = pkg.items.map((id) => resourceData && resourceData.resources.find((r) => r.id === id)).filter((r) => r && (isAutoFound(r) || isMine(r))).length;
     card.innerHTML =
+      (unconfirmed ? '<div class="banner warn">' + I.warn + '<span><strong>' + unconfirmed + ' of these ' + (unconfirmed === 1 ? 'is' : 'are') + ' not confirmed by a person.</strong> Call ' + (unconfirmed === 1 ? 'it' : 'them') + ' first, or sit with the person while they call.</span></div>' : '') +
       '<dl class="meta-list">' +
       '<div><dt>Resources</dt><dd>' + pkg.items.length + '</dd></div>' +
       '<div><dt>Link expires</dt><dd>' + esc(expiresLabel) + '</dd></div>' +
@@ -926,6 +947,17 @@
       } catch (e2) { ok = false; }
     }
     toast(ok ? 'Link copied' : 'Copy failed — select the link text manually');
+    if (ok) showCareNote();
+  }
+  /* A quiet reminder for the helper after a handoff. */
+  function showCareNote() {
+    const actions = document.querySelector('.share-actions');
+    if (!actions || document.getElementById('care-note')) return;
+    const d = document.createElement('div');
+    d.className = 'care-note'; d.id = 'care-note'; d.setAttribute('role', 'status');
+    d.innerHTML = '<span>Link ready to send. Take 30 seconds for yourself after the handoff: breathe, step away, or talk with a fellow instructor if you need to.</span>' +
+      '<button type="button" class="icon-btn" data-action="care-close" aria-label="Dismiss">' + I.x + '</button>';
+    actions.insertAdjacentElement('afterend', d);
   }
 
   /* ---------------- preview & recipient view ---------------- */
@@ -1176,6 +1208,9 @@
       const v = validateResourceFile(data.resources);
       if (v.errors.length) throw new Error(v.errors[0]);
       resourceData = normalizeResourceFile(data.resources);
+      const restored = resourceData.resources.filter(isMine);
+      if (restored.length) Store.set(KEYS.mine, restored);
+      applyMine();
       persistResources();
       if (data.package && typeof data.package === 'object' && Array.isArray(data.package.items)) {
         pkg = data.package;
@@ -1226,7 +1261,7 @@
   function appBaseUrl() { return location.href.split('#')[0].replace(/index\.html$/, ''); }
 
   /* ---------------- live lookup for ZIPs with no hand-made list ---------------- */
-  const APP_VERSION = '1.5.0';
+  const APP_VERSION = '1.6.0';
   const LIVE_URL = 'https://kcsjdgpatoiprgvthdlc.supabase.co/functions/v1/manos-lookup';
   const LIVE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtjc2pkZ3BhdG9pcHJndnRoZGxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzMjYzNzYsImV4cCI6MjA5NTkwMjM3Nn0.1PhXbGVqftqZrJyuThq5ZlpQcKDwVUvRUJKG3W61ig4';
   const LIVE_NOTICE = 'Not confirmed by a person. This list was found automatically from public sources. Call to check before you rely on it.';
@@ -1242,6 +1277,43 @@
       return await r.json();
     } catch (e) { return null; } finally { clearTimeout(t); }
   }
+
+  /* State backup lists. Each entry was read from an official state or city website on the date shown.
+     Nobody has called these numbers. They never count as confirmed, so they carry no "last verified" date.
+     They show first, so the crisis part of a live list is never empty. More states can be added here. */
+  const STATE_CHECKED = '2026-12-21';
+  const STATE_LINES = {
+    MI: [
+      { id: 'state-mi-micai', name: 'Michigan Crisis and Access Line (MiCAL)', category: 'Tonight', urgency: 'tonight', phone: '988', hours: '24/7', cost: 'Free',
+        description: 'Michigan\u2019s statewide crisis line. It answers 988 calls from Michigan in most counties. It also runs the Michigan Peer Warmline.',
+        website: 'https://mical.michigan.gov/s/', tags: ['crisis', 'state', 'michigan'], from: 'mical.michigan.gov and michigan.gov/mdhhs' },
+      { id: 'state-mi-cmh', name: 'Your county Community Mental Health (CMH) program', category: 'This week', urgency: 'this-week',
+        description: 'Every Michigan county has a Community Mental Health program with its own 24-hour crisis and access line. The state list shows the phone number for each one.',
+        website: 'https://www.michigan.gov/mdhhs/keep-mi-healthy/mentalhealth/mentalhealth/cmhsp', tags: ['crisis', 'state', 'michigan', 'community mental health'], from: 'michigan.gov/mdhhs' }
+    ],
+    NY: [
+      { id: 'state-ny-omh', name: 'New York State: find a mental health program', category: 'This week', urgency: 'this-week',
+        description: 'The state Office of Mental Health directory. Search by county for programs the state runs, licenses or funds.',
+        website: 'https://www.ny.gov/services/find-mental-health-program', tags: ['state', 'new york', 'directory'], from: 'ny.gov and omh.ny.gov' },
+      { id: 'state-ny-lmhd', name: 'New York local mental hygiene departments', category: 'This week', urgency: 'this-week',
+        description: 'Contact the mental hygiene department for your county.',
+        website: 'https://clmhd.org/contact_local_mental_hygiene_departments/', tags: ['state', 'new york', 'county'], from: 'omh.ny.gov' },
+      { id: 'state-ny-nyc988', name: 'NYC 988 (NYC Well)', category: 'Tonight', urgency: 'tonight', phone: '1-888-692-9355', hours: '24/7', cost: 'Free',
+        description: 'New York City\u2019s crisis, support and referral line. Call, or text WELL to 65173. Interpreters in 200+ languages. This line is for New York City.',
+        website: 'https://nyc988.cityofnewyork.us/en/get-help-now', tags: ['crisis', 'state', 'new york city'], from: 'nyc988.cityofnewyork.us',
+        onlyAreas: ['New York County', 'Kings County', 'Queens County', 'Bronx County', 'Richmond County'] }
+    ]
+  };
+  function stateFileItems(area) {
+    const m = /^(.*?),\s*([A-Z]{2})\s*$/.exec(String(area || ''));
+    if (!m || !STATE_LINES[m[2]]) return [];
+    return STATE_LINES[m[2]].filter((x) => !x.onlyAreas || x.onlyAreas.indexOf(m[1]) !== -1).map((x) => {
+      const o = Object.assign({}, x); delete o.onlyAreas; delete o.from;
+      o.notes = 'From the official state list (' + x.from + '), read on ' + STATE_CHECKED + '. Not confirmed by a person. ' + (o.phone ? 'Call first, or call together with the person.' : 'Open the link to find the number.');
+      return o;
+    });
+  }
+
   function liveFile(d) {
     const rank = { 'Tonight': 0, 'This week': 1, 'This month': 2 };
     const items = (Array.isArray(d.listings) ? d.listings : []).map((x) => {
@@ -1255,7 +1327,7 @@
     return { area: d.area || 'Your area', updated: new Date().toISOString().slice(0, 10),
       sourceNote: 'Found automatically from SAMHSA, HRSA and web pages. Not confirmed by a person.',
       categoryOrder: ['Tonight', 'This week', 'This month'],
-      resources: NATIONAL_FILE.resources.concat(items) };
+      resources: NATIONAL_FILE.resources.concat(stateFileItems(d.area), items) };
   }
   /* The status bar stays on the list page until the search ends, so people can see it is still running. */
   let liveStatus = null; // { state: 'searching' | 'done' | 'slow' | 'failed', count, area, version }
@@ -1387,6 +1459,78 @@
       if (location.hash === '#/' || location.hash === '') route(); else location.hash = '#/';
     });
   }
+
+  /* ---------------- add your own resource ---------------- */
+  let editingMine = null;
+  const QUICK_TAGS = ['discord', 'online', 'housing', 'peer support', 'food', 'veterans', 'young adults', 'lgbtq', 'recovery'];
+  function cleanTags(text) {
+    const out = [];
+    String(text || '').split(/[,\n]/).forEach((t) => {
+      const v = t.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 30);
+      if (v && out.indexOf(v) === -1) out.push(v);
+    });
+    return out.slice(0, 12);
+  }
+  function cleanLink(v) {
+    v = String(v || '').trim();
+    if (!v) return '';
+    if (!/^https?:\/\//i.test(v)) { if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^[^\/]+\.[a-z]{2,}(:\d+)?(\/|$)/i.test(v)) return null; v = 'https://' + v; }
+    try { const u = new URL(v); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }
+  }
+  function renderAdd(app) {
+    const cur = editingMine ? loadMine().find((r) => r.id === editingMine) : null;
+    const known = [];
+    resourceData.resources.forEach((r) => (r.tags || []).forEach((t) => { if (known.indexOf(t) === -1 && QUICK_TAGS.indexOf(t) === -1) known.push(t); }));
+    const chips = QUICK_TAGS.concat(known.slice(0, 8));
+    app.innerHTML =
+      '<a class="back-link" href="#/">' + I.back + 'Back to the list</a>' +
+      '<div class="page-head"><h1 class="page-title">' + (cur ? 'Edit your resource' : 'Add your own resource') + '</h1>' +
+      '<p class="page-sub">For things you know about that are not on the list: a group, a Discord server, a clinic, a person to ask. It stays on this device. You can add it to a package and share it.</p></div>' +
+      '<form id="mine-form" novalidate>' +
+      '<div class="field"><label for="m-name">Name *</label><input class="text-input" id="m-name" maxlength="120" required placeholder="For example: NYC apartment Discord" value="' + esc(cur ? cur.name : '') + '" /></div>' +
+      '<div class="field"><label for="m-desc">What is it?</label><textarea class="textarea" id="m-desc" maxlength="400" placeholder="A short note about who it helps and how">' + esc(cur ? (cur.description || '') : '') + '</textarea></div>' +
+      '<div class="field"><label for="m-link">Link</label><input class="text-input" id="m-link" inputmode="url" autocapitalize="off" maxlength="300" placeholder="https://discord.gg/…" value="' + esc(cur ? (cur.website || '') : '') + '" /></div>' +
+      '<div class="field"><label for="m-phone">Phone (optional)</label><input class="text-input" id="m-phone" inputmode="tel" maxlength="40" value="' + esc(cur ? (cur.phone || '') : '') + '" /></div>' +
+      '<div class="field"><label for="m-tags">Tags</label><input class="text-input" id="m-tags" maxlength="200" placeholder="discord, new york city, housing" value="' + esc(cur ? (cur.tags || []).filter((t) => t !== 'added by me').join(', ') : '') + '" />' +
+      '<p class="hint">Separate tags with commas. Tap a tag below to add it. Anyone can find the resource later by searching a tag.</p>' +
+      '<div class="tag-row" id="m-chips">' + chips.map((t) => '<button type="button" class="tag tag-btn" data-chip="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div></div>' +
+      '<div class="field"><label for="m-urg">How soon might someone need it?</label><select class="select" id="m-urg">' +
+      [['tonight', 'Tonight'], ['this-week', 'This week'], ['this-month', 'This month']].map((o) => '<option value="' + o[0] + '"' + ((cur ? cur.urgency : 'this-month') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label for="m-notes">Good to know (optional)</label><textarea class="textarea" id="m-notes" maxlength="300" placeholder="For example: needs an invite, active in the evening">' + esc(cur ? (cur.notes || '') : '') + '</textarea>' +
+      '<p class="hint">Do not put names or private details about a person here.</p></div>' +
+      '<p id="m-err" class="form-error" role="alert" hidden></p>' +
+      '<div class="dialog-actions"><a class="btn btn-secondary" href="#/">Cancel</a><button type="submit" class="btn btn-primary" id="m-save">' + (cur ? 'Save changes' : 'Save resource') + '</button></div>' +
+      '</form>';
+    const tagsEl = app.querySelector('#m-tags');
+    app.querySelector('#m-chips').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-chip]'); if (!b) return;
+      const list = cleanTags(tagsEl.value); const t = b.dataset.chip;
+      if (list.indexOf(t) === -1) list.push(t);
+      tagsEl.value = list.join(', ');
+    });
+    app.querySelector('#mine-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const err = app.querySelector('#m-err');
+      const name = app.querySelector('#m-name').value.trim();
+      const link = cleanLink(app.querySelector('#m-link').value);
+      if (!name) { err.textContent = 'Please give it a name.'; err.hidden = false; app.querySelector('#m-name').focus(); return; }
+      if (link === null) { err.textContent = 'The link must start with http:// or https://.'; err.hidden = false; app.querySelector('#m-link').focus(); return; }
+      const urg = app.querySelector('#m-urg').value;
+      const item = { id: cur ? cur.id : 'mine-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name.slice(0, 120), category: URGENCY[urg], urgency: urg,
+        tags: ['added by me'].concat(cleanTags(tagsEl.value).filter((t) => t !== 'added by me')) };
+      const desc = app.querySelector('#m-desc').value.trim(), phone = app.querySelector('#m-phone').value.trim(), notes = app.querySelector('#m-notes').value.trim();
+      if (desc) item.description = desc; if (link) item.website = link; if (phone) item.phone = phone; if (notes) item.notes = notes;
+      const all = loadMine().filter((r) => r.id !== item.id); all.push(item);
+      Store.set(KEYS.mine, all);
+      editingMine = null;
+      applyMine(); persistResources();
+      browseState.q = ''; browseState.tab = item.category;
+      toast(cur ? 'Changes saved' : 'Resource added');
+      location.hash = '#/';
+    });
+    app.querySelector('#m-name').focus();
+  }
+
   function renderZipPage(app) {
     app.innerHTML =
       '<a class="back-link" href="#/">' + I.back + 'Back to the list</a>' +
@@ -1527,10 +1671,19 @@
       return;
     }
     if (action === 'copy-link') { copyLink(); return; }
+    if (action === 'care-close') { const n = document.getElementById('care-note'); if (n) n.remove(); return; }
+    if (action === 'tag') { browseState.q = act.dataset.tag || ''; browseState.tab = null; if (location.hash && location.hash !== '#/') location.hash = '#/'; else route(); return; }
+    if (action === 'edit-mine') { const c = act.closest('.card'); editingMine = c ? c.dataset.id : null; location.hash = '#/add'; return; }
+    if (action === 'delete-mine') {
+      const c = act.closest('.card'); const id = c && c.dataset.id;
+      confirmDialog({ title: 'Delete this resource?', body: 'It is removed from this device and from your package.', confirmLabel: 'Delete', danger: true,
+        onConfirm: () => { Store.set(KEYS.mine, loadMine().filter((r) => r.id !== id)); pkg.items = pkg.items.filter((x) => x !== id); persistPkg(); applyMine(); persistResources(); toast('Deleted'); route(); } });
+      return;
+    }
     if (action === 'native-share') {
       const card = document.getElementById('share-card');
       if (card && navigator.share) {
-        navigator.share({ title: card.dataset.title || 'Resource package', url: card.dataset.url }).catch(() => {});
+        navigator.share({ title: card.dataset.title || 'Resource package', url: card.dataset.url }).then(showCareNote).catch(() => {});
       }
       return;
     }
@@ -1574,6 +1727,7 @@
         danger: true,
         onConfirm: () => {
           Store.remove(KEYS.resources);
+          Store.remove(KEYS.mine);
           Store.remove(KEYS.pkg);
           resourceData = null;
           pkg = newPackage();
@@ -1646,6 +1800,10 @@
       case '#/zip':
         fab.hidden = true;
         renderZipPage(app);
+        break;
+      case '#/add':
+        fab.hidden = true;
+        renderAdd(app);
         break;
       default:
         location.hash = '#/';
@@ -1763,12 +1921,13 @@
     }
   });
 
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => { if (location.hash !== '#/add') editingMine = null; route(); });
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstall = e;
   });
 
+  applyMine();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route);
   else route();
 

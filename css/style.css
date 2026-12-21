@@ -783,3 +783,10 @@ body.help-open { overflow: hidden; }
   .live-status.is-warn { background: #3a2f17; border-color: #8a6d2c; }
 }
 @media print { .live-status { display: none; } }
+
+/* tags you can tap, care note, form errors */
+.tag-btn { cursor: pointer; font-family: inherit; min-height: 32px; }
+.tag-btn:hover, .tag-btn:focus-visible { border-color: var(--color-primary, #1f6feb); color: var(--color-text, inherit); }
+.care-note { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; margin-top: var(--space-4, 16px); padding: 10px 12px; border-radius: 10px; background: var(--color-surface-offset, #eef4fb); border: 1px solid var(--color-divider, #cfd8dc); font-size: 0.92rem; line-height: 1.4; }
+.form-error { color: var(--color-warn, #b45309); font-weight: 600; font-size: var(--text-sm, 0.9rem); margin: 0 0 var(--space-3, 12px); }
+@media print { .care-note { display: none; } }

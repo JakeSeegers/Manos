@@ -6,9 +6,9 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const SEARCH_VERSION = 4; // raise this when the search changes: older saved areas are searched again
+const SEARCH_VERSION = 5; // raise this when the search changes: older saved areas are searched again
 const DAILY_NEW_AREAS = 10;
-const MONTHLY_NEW_AREAS = 50; // 17 Brave searches each, about 850, inside the $5 free monthly credit, inside the $5 free monthly credit
+const MONTHLY_NEW_AREAS = 45; // 19 Brave searches each, about 855, inside the $5 free monthly credit
 const FRESH_DAYS = 30;
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
