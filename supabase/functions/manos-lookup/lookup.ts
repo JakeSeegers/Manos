@@ -129,8 +129,9 @@ function parseCsv(t: string): string[][] {
 const BLOCK_HOSTS = /facebook|yelp|reddit|youtube|psychologytoday|rehab|treatment(center|division|finder|\.com|\.org)|addiction(center|treat|help|resource)|recovery(\.org|\.com)|mentalhealthclinics|therapyden|goodtherapy|healthgrades|findatreatment|drugabuse\.com|americanaddictioncenters/i;
 // Three levels. Level 1 is the focus (mental health, substance use, crisis). Levels 2 and 3 are other needs.
 export const LEVELS: { level: number; pages: number; topics: string[]; townTopics?: string[] }[] = [
-  { level: 1, pages: 14, townTopics: ["mental health crisis counseling", "substance use treatment recovery"], topics: [
-    "mental health crisis line mobile crisis team", "emergency room psychiatric crisis center inpatient detox",
+  { level: 1, pages: 16, townTopics: ["mental health crisis counseling", "substance use treatment recovery"], topics: [
+    "community mental health 24/7 crisis line access", "mobile crisis team crisis stabilization unit walk-in",
+    "certified community behavioral health clinic CCBHC", "emergency room psychiatric crisis center inpatient detox",
     "peer support warmline", "counseling therapy sliding scale community mental health", "substance use treatment opioid recovery services" ] },
   { level: 2, pages: 9, townTopics: ["emergency shelter homeless services"], topics: [
     "emergency shelter homeless services", "warming center cooling center", "transitional housing housing assistance",
@@ -162,6 +163,11 @@ export async function geminiExtract(env: Env, pageText: string, where: string, l
   return [];
 }
 
+// Government, school and county sites change their numbers less often than directory sites.
+export const isOfficial = (url: string) => { try { return /(^|\.)(gov|mil|edu|us)$/i.test(new URL(url).hostname); } catch { return false; } };
+// National help lines. They are not local services, so they are never added as local results.
+const NATIONAL_NUMBERS = new Set(["8002738255", "8006624357", "8007997233", "8009506264", "8009855990", "8006564673", "8664887386", "8007994889", "8774843642", "8887922378", "8009854000", "8559733577"]);
+
 // Keep a service only if its phone and its quote are really on the page.
 export function dropReason(s: any, pageText: string): string {
   const ph = digits(s?.phone);
@@ -186,7 +192,10 @@ export async function webSearch(env: Env, p: Place, stats: Stats = newStats(), o
   const where = p.town ? `${p.town} (${p.name})` : p.name;
   const found = new Map<string, Listing>();
   const seen = new Set<string>();
+  const t0 = Date.now();
   for (const lv of LEVELS) {
+    // The function can run for about 150 seconds. Stop starting new levels near the end, so what we have is saved.
+    if (lv.level > 1 && Date.now() - t0 > 105000) { stats.err ||= "stopped early (time)"; break; }
     const urls = new Map<string, string>();
     const queries = lv.topics.map((t) => t + " " + p.name).concat(p.town ? (lv.townTopics || []).map((t) => `${t} ${p.town} ${p.state}`) : []);
     for (const q of queries) {
@@ -201,7 +210,8 @@ export async function webSearch(env: Env, p: Place, stats: Stats = newStats(), o
       } catch (e) { stats.failed++; stats.err ||= "brave: " + String(e).slice(0, 60); }
       await new Promise((s) => setTimeout(s, 700));
     }
-    const list = [...urls.keys()].slice(0, lv.pages);
+    const ordered = [...urls.keys()];
+    const list = ordered.filter(isOfficial).concat(ordered.filter((u) => !isOfficial(u))).slice(0, lv.pages);
     list.forEach((u) => seen.add(u));
     stats.urls += list.length;
     const looking = lv.topics.join("; ");
@@ -225,7 +235,8 @@ export async function webSearch(env: Env, p: Place, stats: Stats = newStats(), o
             if (why) { if (why === "quote") stats.dQuote++; else if (why === "phone") stats.dPhone++; else stats.dNoPhone++; continue; }
             const d = digits(s.phone);
             if (found.has(d)) { stats.dDup++; continue; }
-            if (/^(800|833|844|855|866|877|888)/.test(d)) { stats.dToll++; continue; } // toll-free numbers on web pages are mostly referral lines
+            // Toll-free numbers on ordinary web pages are mostly referral lines. Keep them only from official sites, and never national lines.
+            if (/^(800|833|844|855|866|877|888)/.test(d) && (!isOfficial(pg.url) || NATIONAL_NUMBERS.has(d))) { stats.dToll++; continue; }
             let cat = ["Tonight", "This week", "This month"].includes(s.category) ? s.category : (lv.level === 3 ? "This month" : "This week");
             if (cat === "Tonight" && !/24\s*\/\s*7|24 hours|around the clock/i.test(String(s.hours || ""))) cat = "This week";
             stats.kept++;

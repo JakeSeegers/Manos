@@ -2,7 +2,7 @@
    Cache-first app shell so the tool keeps working with no connectivity. */
 'use strict';
 
-const CACHE = 'resource-handoff-v12';
+const CACHE = 'resource-handoff-v13';
 const ASSETS = [
   './',
   './index.html',
