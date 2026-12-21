@@ -1246,7 +1246,8 @@
       const o = Object.assign({}, x);
       if (typeof o.website === 'string' && o.website && !/^https?:\/\//i.test(o.website)) o.website = 'https://' + o.website;
       delete o.lastVerified; delete o.confirmedBy;
-      o.notes = [o.sourceNote, 'Not confirmed by a person. Call to check.'].filter(Boolean).join(' ');
+      const lvName = { 1: 'Level 1: crisis, mental health and substance use', 2: 'Level 2: a safe place to stay', 3: 'Level 3: other needs' }[o.level];
+      o.notes = [lvName, o.sourceNote, 'Not confirmed by a person. Call to check.'].filter(Boolean).join(' · ');
       return o;
     }).sort((a, b) => (rank[a.category] ?? 3) - (rank[b.category] ?? 3));
     return { area: d.area || 'Your area', updated: new Date().toISOString().slice(0, 10),
