@@ -61,7 +61,8 @@
   })();
 
   const KEYS = { resources: 'rh.resources', pkg: 'rh.package' };
-  const RES_FIELDS = ['id', 'name', 'category', 'description', 'phone', 'altPhone', 'address', 'hours', 'eligibility', 'website', 'whatToBring', 'languages', 'notes', 'tags'];
+  const RES_FIELDS = ['id', 'name', 'category', 'description', 'phone', 'altPhone', 'address', 'hours', 'eligibility', 'website', 'whatToBring', 'languages', 'notes', 'tags', 'cost', 'insurance', 'intake', 'lastVerified', 'urgency'];
+  const URGENCY = { 'tonight': 'Tonight', 'this-week': 'This week', 'this-month': 'This month' };
   const NOTES_MAX = 500;
 
   /* ---------------- state ---------------- */
@@ -93,7 +94,10 @@
   function slug(s) {
     return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'resource';
   }
-  function telHref(phone) { return 'tel:' + String(phone).replace(/[^\d+]/g, ''); }
+  // A line that starts with "Text" (for example "Text HOME to 741741") gets a text link, not a call link.
+  function isTextLine(phone) { return /^\s*text\b/i.test(String(phone)); }
+  function telHref(phone) { return (isTextLine(phone) ? 'sms:' : 'tel:') + String(phone).replace(/[^\d+]/g, ''); }
+  function callLabel(phone) { return isTextLine(phone) ? 'Text' : 'Call'; }
   function mapsHref(address) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address); }
   function fmtBytes(b) {
     if (b > 1048576) return (b / 1048576).toFixed(1) + ' MB';
@@ -103,6 +107,26 @@
   function fmtDate(iso) {
     try { return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); }
     catch (e) { return String(iso); }
+  }
+  /* How fresh is a listing? Old or missing dates tell the reader to call first. */
+  const STALE_DAYS = 90;
+  const STALE_DAYS_TONIGHT = 60;
+  function freshness(r) {
+    const d = r.lastVerified ? new Date(r.lastVerified + 'T00:00:00') : null;
+    if (!d || isNaN(d.getTime())) return { state: 'unverified', text: 'Not yet verified. Call to confirm.' };
+    const days = Math.floor((Date.now() - d.getTime()) / 86400000);
+    const limit = r.urgency === 'tonight' ? STALE_DAYS_TONIGHT : STALE_DAYS;
+    if (days > limit) return { state: 'stale', text: 'Last checked ' + days + ' days ago. Call to confirm.' };
+    return { state: 'ok', text: 'Verified ' + fmtDate(r.lastVerified + 'T00:00:00') };
+  }
+  function freshHtml(r) {
+    const f = freshness(r);
+    return '<span class="fresh ' + f.state + '">' + (f.state === 'ok' ? I.check : I.warn) + esc(f.text) + '</span>';
+  }
+  function crisisBarHtml() {
+    return '<div class="crisis-bar" role="note"><strong>In crisis or thinking about suicide?</strong> ' +
+      'Call <a href="tel:988">988</a> or <a href="sms:988">text 988</a>, any time. In an emergency, call <a href="tel:911">911</a>. ' +
+      '<span>This list is not emergency care. Details change, so call to confirm.</span></div>';
   }
   function downloadFile(name, text, mime) {
     try {
@@ -298,6 +322,8 @@
         const label = r.name ? '"' + r.name + '"' : '#' + (i + 1);
         if (!r.name || typeof r.name !== 'string') errors.push('Resource #' + (i + 1) + ' is missing a name.');
         if (!r.category || typeof r.category !== 'string') errors.push('Resource ' + label + ' is missing a category.');
+        if (r.lastVerified && !/^\d{4}-\d{2}-\d{2}$/.test(String(r.lastVerified).trim())) warnings.push('The "lastVerified" date for ' + label + ' should look like 2026-11-01, so it was ignored.');
+        if (r.urgency && !URGENCY[r.urgency]) warnings.push('The "urgency" for ' + label + ' must be tonight, this-week or this-month, so it was ignored.');
         if (r.website && !/^https?:\/\//i.test(r.website)) warnings.push('The website for ' + label + ' does not start with http:// or https:// — the link may not work.');
       });
     }
@@ -320,12 +346,14 @@
         name: String(r.name),
         category: String(r.category)
       };
-      ['description', 'phone', 'altPhone', 'address', 'hours', 'eligibility', 'website', 'notes'].forEach((f) => {
+      ['description', 'phone', 'altPhone', 'address', 'hours', 'eligibility', 'website', 'notes', 'cost', 'insurance', 'intake'].forEach((f) => {
         if (r[f] != null && r[f] !== '') res[f] = String(r[f]);
       });
       ['whatToBring', 'languages', 'tags'].forEach((f) => {
         if (Array.isArray(r[f]) && r[f].length) res[f] = r[f].map(String);
       });
+      if (typeof r.lastVerified === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.lastVerified.trim())) res.lastVerified = r.lastVerified.trim();
+      if (URGENCY[r.urgency]) res.urgency = r.urgency;
       return res;
     });
     resources.forEach((r) => { if (!order.includes(r.category)) order.push(r.category); });
@@ -359,14 +387,14 @@
     area: 'Sample County (demo)',
     updated: '2026-01-01',
     sourceNote: 'Demonstration data with fictional entries — replace it with a real resource file for your area.',
-    categoryOrder: ['Immediate Needs', 'Food', 'Mental Health'],
+    categoryOrder: ['Tonight', 'This week', 'This month'],
     resources: [
-      { id: 'sample-crisis-line', name: 'Sample County Crisis Line', category: 'Immediate Needs', description: '24/7 phone support for anyone in emotional or psychiatric crisis.', phone: '(555) 010-0188', address: 'Phone only', hours: '24/7', eligibility: 'None', website: 'https://example.org/crisis', languages: ['English', 'Spanish'], tags: ['crisis', '24-7'] },
-      { id: 'sample-shelter', name: 'Sample Community Shelter', category: 'Immediate Needs', description: 'Emergency overnight shelter with evening check-in; call for a bed.', phone: '(555) 010-0142', address: '10 Example Ave, Sample City', hours: 'Intake 5–9pm daily; phone 24/7', eligibility: 'Adults 18+', whatToBring: ['Photo ID if you have it', 'Medications'], notes: 'Call first — beds fill by 6pm.', tags: ['shelter'] },
-      { id: 'sample-food-pantry', name: 'Neighborhood Food Pantry', category: 'Food', description: 'Free groceries; no appointment needed.', phone: '(555) 010-0177', address: '220 Demo St, Sample City', hours: 'Tue & Thu 10am–2pm, Sat 9am–12pm', eligibility: 'None', website: 'https://example.org/pantry', whatToBring: ['Proof of address (any mail)', 'Shopping bags'], tags: ['pantry'] },
-      { id: 'sample-meals', name: 'Community Kitchen', category: 'Food', description: 'Free hot dinners, eat-in or takeaway.', phone: '(555) 010-0155', address: '5 Sample Blvd, Sample City', hours: 'Daily 5–7pm', eligibility: 'None', tags: ['meals', 'daily'] },
-      { id: 'sample-counseling', name: 'Sliding-Scale Counseling Center', category: 'Mental Health', description: 'Therapy and psychiatry on a sliding scale; intake by phone.', phone: '(555) 010-0199', address: '800 Trial Rd, Sample City', hours: 'Mon–Fri 9am–5pm', eligibility: 'Uninsured and underinsured adults', website: 'https://example.org/counseling', notes: 'Waitlist for psychiatry; therapy within 2 weeks.', tags: ['counseling', 'sliding-scale'] },
-      { id: 'sample-warm-line', name: 'Peer Support Warm Line', category: 'Mental Health', description: 'Evening peer-support line for non-emergency emotional support.', phone: '(555) 010-0111', hours: 'Daily 4pm–midnight', eligibility: 'None', tags: ['peer support'] }
+      { id: 'sample-crisis-line', urgency: 'tonight', lastVerified: '2026-12-01', cost: 'Free', intake: 'Call any time. A counselor asks a few questions and can send a mobile team.', name: 'Sample County Crisis Line', category: 'Tonight', description: '24/7 phone support for anyone in emotional or psychiatric crisis.', phone: '(555) 010-0188', address: 'Phone only', hours: '24/7', eligibility: 'None', website: 'https://example.org/crisis', languages: ['English', 'Spanish'], tags: ['crisis', '24-7'] },
+      { id: 'sample-shelter', urgency: 'tonight', lastVerified: '2026-10-01', cost: 'Free', name: 'Sample Community Shelter', category: 'Tonight', description: 'Emergency overnight shelter with evening check-in; call for a bed.', phone: '(555) 010-0142', address: '10 Example Ave, Sample City', hours: 'Intake 5–9pm daily; phone 24/7', eligibility: 'Adults 18+', whatToBring: ['Photo ID if you have it', 'Medications'], notes: 'Call first — beds fill by 6pm.', tags: ['shelter'] },
+      { id: 'sample-food-pantry', urgency: 'this-week', name: 'Neighborhood Food Pantry', category: 'This week', description: 'Free groceries; no appointment needed.', phone: '(555) 010-0177', address: '220 Demo St, Sample City', hours: 'Tue & Thu 10am–2pm, Sat 9am–12pm', eligibility: 'None', website: 'https://example.org/pantry', whatToBring: ['Proof of address (any mail)', 'Shopping bags'], tags: ['pantry'] },
+      { id: 'sample-meals', urgency: 'this-week', lastVerified: '2026-12-05', cost: 'Free', name: 'Community Kitchen', category: 'This week', description: 'Free hot dinners, eat-in or takeaway.', phone: '(555) 010-0155', address: '5 Sample Blvd, Sample City', hours: 'Daily 5–7pm', eligibility: 'None', tags: ['meals', 'daily'] },
+      { id: 'sample-counseling', urgency: 'this-month', lastVerified: '2026-11-20', cost: 'Sliding scale: you pay based on income', insurance: 'Medicaid and most private plans', intake: 'Call to book an intake visit. Bring photo ID and your insurance card.', name: 'Sliding-Scale Counseling Center', category: 'This month', description: 'Therapy and psychiatry on a sliding scale; intake by phone.', phone: '(555) 010-0199', address: '800 Trial Rd, Sample City', hours: 'Mon–Fri 9am–5pm', eligibility: 'Uninsured and underinsured adults', website: 'https://example.org/counseling', notes: 'Waitlist for psychiatry; therapy within 2 weeks.', tags: ['counseling', 'sliding-scale'] },
+      { id: 'sample-warm-line', urgency: 'this-week', lastVerified: '2026-12-10', cost: 'Free', name: 'Peer Support Warm Line', category: 'This week', description: 'Evening peer-support line for non-emergency emotional support.', phone: '(555) 010-0111', hours: 'Daily 4pm–midnight', eligibility: 'None', tags: ['peer support'] }
     ]
   };
 
@@ -422,7 +450,7 @@
       '<div class="onboard-card">' +
       '<svg class="onboard-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><path d="M9 12h9"/><path d="M14.5 8.5 18 12l-3.5 3.5"/><circle cx="21" cy="12" r="1" fill="currentColor" stroke="none"/></svg>' +
       '<h1 class="page-title">Resource Handoff</h1>' +
-      '<p class="page-sub">Build a take-home package of local resources and share it through a private link. Made for mobile crisis work in the field.</p>' +
+      '<p class="page-sub">Build a take-home list of local mental health and crisis resources and share it through a private link or QR code. Made for instructors, peer supporters and crisis workers.</p>' +
       (Store.isPersistent() ? '' :
         '<div class="storage-note" role="status">' + I.warn + '<span>Browser storage is unavailable in this preview, so data will not persist after you leave. Open this site in its own browser tab or install it for full offline use.</span></div>') +
       '<ul class="privacy-list" role="list">' +
@@ -442,8 +470,8 @@
       '<div class="schema-box" style="margin-top:0.75rem"><pre>' + esc(JSON.stringify({
         area: 'Columbus, Ohio',
         updated: '2026-11-01',
-        categoryOrder: ['Immediate Needs', 'Housing', 'Food'],
-        resources: [{ id: 'community-shelter-intake', name: 'Community Shelter Intake Line', category: 'Immediate Needs', description: 'Central intake for emergency shelter beds.', phone: '(555) 123-4567', address: '123 Main St', hours: '24/7 phone line', eligibility: 'Adults 18+', website: 'https://example.org', whatToBring: ['Photo ID if you have it', 'Medications'], languages: ['English', 'Spanish'], tags: ['shelter'] }]
+        categoryOrder: ['Tonight', 'This week', 'This month'],
+        resources: [{ id: 'community-shelter-intake', name: 'Community Crisis Line', category: 'Tonight', urgency: 'tonight', description: 'Phone support for anyone in a mental health crisis.', phone: '(555) 123-4567', address: '123 Main St', hours: '24/7 phone line', eligibility: 'Adults 18+', cost: 'Free', insurance: 'Not needed', intake: 'Call and ask for the crisis team.', lastVerified: '2026-11-01', website: 'https://example.org', whatToBring: ['Photo ID if you have it', 'Medications'], languages: ['English', 'Spanish'], tags: ['shelter'] }]
       }, null, 2)) + '</pre></div>' +
       '<button class="btn btn-secondary" id="download-sample-btn" style="margin-top:0.75rem">' + I.download + ' Download example JSON</button>' +
       '</details>' +
@@ -509,9 +537,11 @@
   /* ---------------- browse ---------------- */
   function renderBrowse(app) {
     const cats = resourceData.categoryOrder;
-    if (!browseState.tab || !cats.includes(browseState.tab)) browseState.tab = cats[0];
     const counts = {};
     resourceData.resources.forEach((r) => { counts[r.category] = (counts[r.category] || 0) + 1; });
+    if (!browseState.tab || !cats.includes(browseState.tab) || !counts[browseState.tab]) {
+      browseState.tab = cats.find((c) => counts[c]) || cats[0];
+    }
 
     app.innerHTML =
       (pendingNotice && pendingNotice.length
@@ -521,6 +551,7 @@
       '<h1 class="page-title">Resources</h1>' +
       '<p class="page-sub">Tap a card for details. Long-press to add it to the package.</p>' +
       '</div>' +
+      crisisBarHtml() +
       '<div class="search-wrap">' + I.search +
       '<input type="search" class="search-input" id="search-input" placeholder="Search name, service, phone…" aria-label="Search resources" value="' + esc(browseState.q) + '" data-testid="input-search" />' +
       '<button class="search-clear" id="search-clear" aria-label="Clear search" hidden>' + I.x + '</button>' +
@@ -556,7 +587,7 @@
         tabs.hidden = true;
         const q = browseState.q.toLowerCase();
         const matches = resourceData.resources.filter((r) =>
-          [r.name, r.description, r.category, r.phone, r.address].concat(r.tags || []).concat(r.languages || [])
+          [r.name, r.description, r.category, r.phone, r.address, r.cost, r.insurance].concat(r.tags || []).concat(r.languages || [])
             .some((v) => v && String(v).toLowerCase().includes(q))
         );
         if (!matches.length) {
@@ -607,6 +638,7 @@
       (r.phone ? '<span>' + I.phone + esc(r.phone) + '</span>' : '') +
       (r.hours ? '<span>' + I.clock + esc(r.hours) + '</span>' : '') +
       '</div>' +
+      '<div class="card-fresh">' + freshHtml(r) + '</div>' +
       '</div>' +
       '<div class="card-side">' +
       '<button class="icon-btn add-btn" data-action="toggle-save" aria-pressed="' + inPkg + '" aria-label="' + (inPkg ? 'Remove from package' : 'Add to package') + '" title="' + (inPkg ? 'Remove from package' : 'Add to package') + '" data-testid="button-add-' + cid + '">' + I.plus + I.check + '</button>' +
@@ -628,15 +660,19 @@
     if (r.address) dl += block('Address', '<a href="' + mapsHref(r.address) + '" target="_blank" rel="noopener">' + esc(r.address) + '</a>');
     if (r.hours) dl += block('Hours', esc(r.hours));
     if (r.eligibility) dl += block('Eligibility', esc(r.eligibility));
+    if (r.cost) dl += block('Cost', esc(r.cost));
+    if (r.insurance) dl += block('Insurance', esc(r.insurance));
+    if (r.intake) dl += block('How to get started', esc(r.intake), true);
     if (r.website) dl += block('Website', '<a href="' + esc(r.website) + '" target="_blank" rel="noopener">' + esc(r.website.replace(/^https?:\/\//, '')) + '</a>');
     if (r.languages) dl += block('Languages', esc(r.languages.join(', ')));
     if (r.whatToBring && r.whatToBring.length) {
       dl += block('What to bring', '<ul class="bring-list" role="list">' + r.whatToBring.map((b) => '<li>' + esc(b) + '</li>').join('') + '</ul>', true);
     }
     if (r.notes) dl += block('Good to know', esc(r.notes), true);
+    dl += block('Last verified', freshHtml(r), true);
     const actions =
       '<div class="card-actions">' +
-      (r.phone ? '<a class="btn btn-primary" href="' + telHref(r.phone) + '">' + I.phone + 'Call</a>' : '') +
+      (r.phone ? '<a class="btn btn-primary" href="' + telHref(r.phone) + '">' + I.phone + callLabel(r.phone) + '</a>' : '') +
       (r.website ? '<a class="btn btn-secondary" href="' + esc(r.website) + '" target="_blank" rel="noopener">' + I.globe + 'Website</a>' : '') +
       (r.address ? '<a class="btn btn-secondary" href="' + mapsHref(r.address) + '" target="_blank" rel="noopener">' + I.pin + 'Directions</a>' : '') +
       '</div>';
@@ -859,6 +895,7 @@
       '<h1>' + esc(data.t || 'Your Resources') + '</h1>' +
       '<p>' + esc([data.a, data.u ? 'updated ' + data.u : ''].filter(Boolean).join(' · ')) + '</p>' +
       '</div>' +
+      crisisBarHtml() +
       (data.n ? '<div class="callout" style="margin-bottom:var(--space-5)">' + I.info + '<span>' + esc(data.n) + '</span></div>' : '') +
       cats.map((c) => {
         const list = resources.filter((r) => r.category === c);
@@ -882,22 +919,26 @@
   function recipientCardHtml(r) {
     function row(icon, html) { return '<div class="row">' + icon + '<div>' + html + '</div></div>'; }
     let rows = '';
-    if (r.phone) rows += row(I.phone, '<a href="' + telHref(r.phone) + '">' + esc(r.phone) + '</a>' + (r.hours && /24\/7/.test(r.hours) ? ' — 24/7' : ''));
+    if (r.phone) rows += row(I.phone, '<a href="' + telHref(r.phone) + '">' + esc(r.phone) + '</a>');
     if (r.altPhone) rows += row(I.phone, '<a href="' + telHref(r.altPhone) + '">' + esc(r.altPhone) + '</a>');
     if (r.address) rows += row(I.pin, '<a href="' + mapsHref(r.address) + '" target="_blank" rel="noopener">' + esc(r.address) + '</a>');
     if (r.hours) rows += row(I.clock, esc(r.hours));
     if (r.eligibility) rows += row(I.users, 'Who it serves: ' + esc(r.eligibility));
+    if (r.cost) rows += row(I.info, 'Cost: ' + esc(r.cost));
+    if (r.insurance) rows += row(I.info, 'Insurance: ' + esc(r.insurance));
+    if (r.intake) rows += row(I.info, 'How to get started: ' + esc(r.intake));
     if (r.website) rows += row(I.globe, '<a href="' + esc(r.website) + '" target="_blank" rel="noopener">' + esc(r.website.replace(/^https?:\/\//, '')) + '</a>');
     if (r.languages) rows += row(I.users, esc(r.languages.join(', ')));
     if (r.whatToBring && r.whatToBring.length) rows += row(I.box, 'Bring: ' + esc(r.whatToBring.join(', ')));
     if (r.notes) rows += row(I.info, esc(r.notes));
+    rows += row(I.clock, freshHtml(r));
     return (
       '<article class="res-card">' +
       '<h3>' + esc(r.name) + '</h3>' +
       (r.description ? '<p class="desc">' + esc(r.description) + '</p>' : '') +
       (rows ? '<div class="res-rows">' + rows + '</div>' : '') +
       '<div class="res-actions">' +
-      (r.phone ? '<a class="btn btn-primary" href="' + telHref(r.phone) + '">' + I.phone + 'Call</a>' : '') +
+      (r.phone ? '<a class="btn btn-primary" href="' + telHref(r.phone) + '">' + I.phone + callLabel(r.phone) + '</a>' : '') +
       (r.address ? '<a class="btn btn-secondary" href="' + mapsHref(r.address) + '" target="_blank" rel="noopener">' + I.pin + 'Map</a>' : '') +
       (r.website ? '<a class="btn btn-secondary" href="' + esc(r.website) + '" target="_blank" rel="noopener">' + I.globe + 'Website</a>' : '') +
       '</div>' +
@@ -937,6 +978,7 @@
       '<div class="print-doc">' +
       '<div class="print-head"><h1>' + esc(data.t || 'Your Resources') + '</h1>' +
       '<div class="print-sub">' + esc([data.a, data.u ? 'updated ' + data.u : '', data.e ? 'link valid through ' + fmtDate(data.e) : ''].filter(Boolean).join(' · ')) + '</div></div>' +
+      '<div class="print-notes"><strong>In crisis or thinking about suicide?</strong> Call or text 988, any time. In an emergency, call 911.</div>' +
       (data.n ? '<div class="print-notes">' + esc(data.n) + '</div>' : '') +
       cats.map((c) =>
         '<h2>' + esc(c) + '</h2>' +
@@ -947,10 +989,14 @@
           if (r.address) dl += dlRow('Address', esc(r.address));
           if (r.hours) dl += dlRow('Hours', esc(r.hours));
           if (r.eligibility) dl += dlRow('Serves', esc(r.eligibility));
+          if (r.cost) dl += dlRow('Cost', esc(r.cost));
+          if (r.insurance) dl += dlRow('Insurance', esc(r.insurance));
+          if (r.intake) dl += dlRow('Start', esc(r.intake));
           if (r.website) dl += dlRow('Web', esc(r.website));
           if (r.languages) dl += dlRow('Languages', esc(r.languages.join(', ')));
           if (r.whatToBring && r.whatToBring.length) dl += dlRow('Bring', esc(r.whatToBring.join(', ')));
           if (r.notes) dl += dlRow('Note', esc(r.notes));
+          dl += dlRow('Checked', esc(freshness(r).text));
           return '<div class="print-card"><h3>' + esc(r.name) + '</h3>' +
             (r.description ? '<div class="pd">' + esc(r.description) + '</div>' : '') +
             (dl ? '<dl>' + dl + '</dl>' : '') + '</div>';
