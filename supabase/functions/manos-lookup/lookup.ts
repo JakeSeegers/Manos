@@ -17,16 +17,16 @@ async function getJson(url: string, init: RequestInit = {}, ms = 25000): Promise
   } finally { clearTimeout(t); }
 }
 
-export type Place = { lat: number; lon: number; areaId: string; name: string; state: string };
-async function zipCenter(zip: string): Promise<{ lat: number; lon: number } | null> {
+export type Place = { lat: number; lon: number; areaId: string; name: string; state: string; town: string };
+async function zipCenter(zip: string): Promise<{ lat: number; lon: number; town: string } | null> {
   try {
-    const n = await getJson(`https://nominatim.openstreetmap.org/search?postalcode=${zip}&country=us&format=json&limit=1`);
-    if (n[0]) return { lat: Number(n[0].lat), lon: Number(n[0].lon) };
+    const n = await getJson(`https://nominatim.openstreetmap.org/search?postalcode=${zip}&country=us&format=json&limit=1&addressdetails=1`);
+    if (n[0]) { const a = n[0].address || {}; return { lat: Number(n[0].lat), lon: Number(n[0].lon), town: String(a.city || a.town || a.village || a.hamlet || "") }; }
   } catch { /* try the backup */ }
   try {
     const z = await getJson(`https://api.zippopotam.us/us/${zip}`);
     const pl = z?.places?.[0];
-    if (pl) return { lat: Number(pl.latitude), lon: Number(pl.longitude) };
+    if (pl) return { lat: Number(pl.latitude), lon: Number(pl.longitude), town: String(pl["place name"] || "") };
   } catch { /* give up */ }
   return null;
 }
@@ -38,7 +38,7 @@ export async function placeForZip(zip: string): Promise<Place | null> {
   const geo = g?.result?.geographies || {};
   const co = (geo.Counties || [])[0], st = (geo.States || [])[0];
   if (!co || !st) return null;
-  return { lat, lon, areaId: `${st.STUSAB}-${co.STATE}${co.COUNTY}`, name: `${co.NAME}, ${st.STUSAB}`, state: st.STUSAB };
+  return { lat, lon, areaId: `${st.STUSAB}-${co.STATE}${co.COUNTY}`, name: `${co.NAME}, ${st.STUSAB}`, state: st.STUSAB, town: c.town.replace(/[^\p{L}\p{N} .'-]/gu, "").slice(0, 60) };
 }
 
 const miles = (a1: number, o1: number, a2: number, o2: number) => {
@@ -128,11 +128,11 @@ function parseCsv(t: string): string[][] {
 // Referral and lead-generation sites: they often sell patient referrals to paid rehabs.
 const BLOCK_HOSTS = /facebook|yelp|reddit|youtube|psychologytoday|rehab|treatment(center|division|finder|\.com|\.org)|addiction(center|treat|help|resource)|recovery(\.org|\.com)|mentalhealthclinics|therapyden|goodtherapy|healthgrades|findatreatment|drugabuse\.com|americanaddictioncenters/i;
 // Three levels. Level 1 is the focus (mental health, substance use, crisis). Levels 2 and 3 are other needs.
-export const LEVELS: { level: number; pages: number; topics: string[] }[] = [
-  { level: 1, pages: 12, topics: [
+export const LEVELS: { level: number; pages: number; topics: string[]; townTopics?: string[] }[] = [
+  { level: 1, pages: 14, townTopics: ["mental health crisis counseling", "substance use treatment recovery"], topics: [
     "mental health crisis line mobile crisis team", "emergency room psychiatric crisis center inpatient detox",
     "peer support warmline", "counseling therapy sliding scale community mental health", "substance use treatment opioid recovery services" ] },
-  { level: 2, pages: 8, topics: [
+  { level: 2, pages: 9, townTopics: ["emergency shelter homeless services"], topics: [
     "emergency shelter homeless services", "warming center cooling center", "transitional housing housing assistance",
     "domestic violence shelter sexual assault youth runaway services" ] },
   { level: 3, pages: 8, topics: [
@@ -176,17 +176,18 @@ export function checkService(s: any, pageText: string): boolean { return dropRea
 export type Stats = { searches: number; failed: number; urls: number; read: number; proposed: number; kept: number; limited: number; dQuote: number; dPhone: number; dNoPhone: number; dToll: number; dDup: number; err: string };
 export const newStats = (): Stats => ({ searches: 0, failed: 0, urls: 0, read: 0, proposed: 0, kept: 0, limited: 0, dQuote: 0, dPhone: 0, dNoPhone: 0, dToll: 0, dDup: 0, err: "" });
 export async function webSearch(env: Env, p: Place, stats: Stats = newStats(), onLevel: (level: number, found: Listing[]) => Promise<void> = async () => {}): Promise<Listing[]> {
-  const where = p.name;
+  const where = p.town ? `${p.town} (${p.name})` : p.name;
   const found = new Map<string, Listing>();
   const seen = new Set<string>();
   for (const lv of LEVELS) {
     const urls = new Map<string, string>();
-    for (const t of lv.topics) {
+    const queries = lv.topics.map((t) => t + " " + p.name).concat(p.town ? (lv.townTopics || []).map((t) => `${t} ${p.town} ${p.state}`) : []);
+    for (const q of queries) {
       stats.searches++;
       try {
         const h: Record<string, string> = {};
         if (env.BRAVE) h["X-Subscription-Token"] = env.BRAVE;
-        const d = await getJson(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(t + " " + where)}&count=6`, { headers: h });
+        const d = await getJson(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&count=6`, { headers: h });
         for (const r of d?.web?.results || []) {
           if (!/\.(pdf|jpg|png)$/i.test(r.url) && !BLOCK_HOSTS.test(r.url) && !seen.has(r.url)) urls.set(r.url, r.title || "");
         }

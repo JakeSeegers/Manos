@@ -1225,6 +1225,7 @@
   function appBaseUrl() { return location.href.split('#')[0].replace(/index\.html$/, ''); }
 
   /* ---------------- live lookup for ZIPs with no hand-made list ---------------- */
+  const APP_VERSION = '1.4.0';
   const LIVE_URL = 'https://kcsjdgpatoiprgvthdlc.supabase.co/functions/v1/manos-lookup';
   const LIVE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtjc2pkZ3BhdG9pcHJndnRoZGxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzMjYzNzYsImV4cCI6MjA5NTkwMjM3Nn0.1PhXbGVqftqZrJyuThq5ZlpQcKDwVUvRUJKG3W61ig4';
   const LIVE_NOTICE = 'Not confirmed by a person. This list was found automatically from public sources. Call to check before you rely on it.';
@@ -1260,7 +1261,7 @@
     if (!d || (d.status !== 'ready' && d.status !== 'pending') || !Array.isArray(d.listings)) return null;
     const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
     if (!res.ok) return null;
-    pendingNotice = [LIVE_NOTICE + (d.status === 'pending' ? ' We are still searching. More may be added in a few minutes.' : '')];
+    pendingNotice = [LIVE_NOTICE + (d.status === 'pending' ? ' We are still searching. More may be added in a few minutes.' : '') + (d.version ? ' (Search version ' + d.version + ')' : '')];
     if (d.status === 'pending') pollLive(zip, d.listings.length);
     return { ok: true, region: d.area, live: true };
   }
@@ -1278,7 +1279,7 @@
         last = count;
         const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
         if (res.ok) {
-          pendingNotice = [LIVE_NOTICE + (done ? '' : ' We are still searching. More may be added.')];
+          pendingNotice = [LIVE_NOTICE + (done ? '' : ' We are still searching. More may be added.') + (d.version ? ' (Search version ' + d.version + ')' : '')];
           if (grew) toast('More results were added to your list.');
           if (/^(#\/?(browse)?)?$/.test(location.hash)) route();
         }
@@ -1680,7 +1681,7 @@
           '</div>'
         ).join('') + '</section>'
       ).join('') +
-      '<p class="help-foot">These national contacts are written into the app and do not change with your ZIP code. Phone numbers and websites can change, so call or check the site to confirm.</p>' +
+      '<p class="help-foot">App version ' + APP_VERSION + '. These national contacts are written into the app and do not change with your ZIP code. Phone numbers and websites can change, so call or check the site to confirm.</p>' +
       '</div></div>';
   }
   let helpReturnFocus = null;
@@ -1730,6 +1731,8 @@
   /* ---------------- service worker (offline / PWA) ---------------- */
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     try {
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) toast('A new version is ready. Close and reopen the app to use it.'); });
       navigator.serviceWorker.register('sw.js').catch(() => {});
     } catch (e) { /* sandboxed previews may not allow SW registration */ }
   }
