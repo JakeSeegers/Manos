@@ -60,3 +60,10 @@ Add `--samhsa-miles 15 --lat 42.28 --lon -83.74` to also pull mental health faci
 - Facilities with the crisis-services code go to "This week". The rest go to "This month". Sliding fee and insurance are filled in when listed.
 - It has no hours and no verified date. Some phones are central or telehealth lines, so call before you publish.
 - It is an open export with no key. Nothing says we may rely on it. If it stops working, the tool skips it and the rest still runs.
+
+## Optional: HRSA health centers and NPI Registry
+
+- `--hrsa-miles 10` (needs `--lat` and `--lon`): federally funded health centers from the HRSA site list. They must offer a sliding fee. The file does not say if a site offers counseling, so each row is flagged "check before you publish". The quote shows the hours per week and the distance.
+- `--npi --zips 48103,48104 --state MI`: counseling organizations from the NPI Registry for those ZIPs. It keeps records updated since 2023 and drops speech, dental and similar. It has no cost, hours or crisis information. Phones can be a billing office or another state (check the area code), so call before you publish.
+- Both go to "This month" and are marked "not verified". A phone that web search also found gets one more source.
+- If a site is down, the tool skips it.

@@ -23,7 +23,10 @@ Keys: set BRAVE_API_KEY and TAVILY_API_KEY in your shell. Standard library only.
 """
 import argparse
 import datetime
+import csv
+import io
 import json
+import math
 import os
 import re
 import sys
@@ -154,56 +157,159 @@ def samhsa_rows(center, miles, limit):
     return d["rows"]
 
 
-def samhsa_merge(merged, rows, today):
-    """Add FindTreatment rows. A phone already found on the web gets one more source.
-    A new phone becomes a draft listing that is marked 'not verified'."""
+def ext_merge(merged, items, today, label):
+    """Add rows from an outside list. A phone already found on the web gets one more
+    source. A new phone becomes a draft listing that is marked 'not verified'."""
     by_digits = {digits(k): v for k, v in merged.items()}
     added = matched = 0
-    for r in rows:
-        ph = digits(r.get("phone") or r.get("intake1"))
+    for it in items:
+        ph = digits(it["phone"])
         if len(ph) != 10:
             continue
-        svc = {s.get("f2"): s.get("f3", "") for s in r.get("services", [])}
-        cost = []
-        if "PYAS" in svc:
-            cost.append("Sliding fee scale (fee is based on income)")
-        ins = svc.get("PAY", "")
-        name = " - ".join(x for x in (r.get("name1"), r.get("name2")) if x)
-        addr = ", ".join(x for x in (r.get("street1"), r.get("city"), r.get("state"), r.get("zip")) if x)
-        src = {"url": "https://findtreatment.gov", "tier": "official", "title": "SAMHSA FindTreatment.gov listing",
-               "phoneQuote": "%s, %s (phone %s)" % (name, addr, r.get("phone")), "fetched": today}
+        src = {"url": it["url"], "tier": "official", "title": it["title"], "phoneQuote": it["quote"], "fetched": today}
         if ph in by_digits:
             item = by_digits[ph]
             item["sources"].append(src)
-            for k, v in (("address", addr), ("cost", "; ".join(cost)), ("insurance", ins)):
-                if v and not item.get(k):
-                    item[k] = v
+            for k in ("address", "cost", "insurance"):
+                if it.get(k) and not item.get(k):
+                    item[k] = it[k]
             matched += 1
             continue
-        crisis = "EMS" in svc
         phone = "%s-%s-%s" % (ph[:3], ph[3:6], ph[6:])
+        site = it.get("website") or ""
+        if site and not site.startswith("http"):
+            site = "https://" + site
         merged[phone] = {
-            "id": "%s-%s" % (slug(r.get("name1") or "samhsa"), ph[-4:]),
-            "name": name[:100],
-            "category": "This week" if crisis else "This month",
-            "urgency": "this-week" if crisis else "this-month",
-            "description": svc.get("TC", ""),
+            "id": "%s-%s" % (slug(it["name"]), ph[-4:]),
+            "name": it["name"][:100],
+            "category": it["category"],
+            "urgency": it["urgency"],
+            "description": it.get("description", ""),
             "phone": phone,
-            "hours": "",
-            "address": addr,
-            "website": ("https://" + r["website"]) if r.get("website") and not r["website"].startswith("http") else (r.get("website") or ""),
-            "cost": "; ".join(cost),
-            "insurance": ins,
-            "tags": ["samhsa"] + (["crisis-services"] if crisis else []),
+            "hours": it.get("hours", ""),
+            "address": it.get("address", ""),
+            "website": site,
+            "cost": it.get("cost", ""),
+            "insurance": it.get("insurance", ""),
+            "tags": it["tags"],
             "sources": [src],
             "lastVerified": None,
             "review": {"status": "draft", "flags": [], "confidence": ""},
             "_tier": TIER_RANK["official"],
             "_place": True,
-            "_samhsa": True,
+            "_ext": (label, it["flag"]),
         }
         added += 1
-    log("  FindTreatment.gov: %d rows, %d match web finds, %d new" % (len(rows), matched, added))
+    log("  %s: %d rows, %d match web finds, %d new" % (label, len(items), matched, added))
+
+
+def samhsa_items(rows):
+    out = []
+    for r in rows:
+        svc = {s.get("f2"): s.get("f3", "") for s in r.get("services", [])}
+        name = " - ".join(x for x in (r.get("name1"), r.get("name2")) if x)
+        addr = ", ".join(x for x in (r.get("street1"), r.get("city"), r.get("state"), r.get("zip")) if x)
+        crisis = "EMS" in svc
+        out.append({
+            "phone": r.get("phone") or r.get("intake1"), "name": name, "address": addr, "website": r.get("website"),
+            "description": svc.get("TC", ""), "insurance": svc.get("PAY", ""),
+            "cost": "Sliding fee scale (fee is based on income)" if "PYAS" in svc else "",
+            "category": "This week" if crisis else "This month", "urgency": "this-week" if crisis else "this-month",
+            "tags": ["samhsa"] + (["crisis-services"] if crisis else []),
+            "url": "https://findtreatment.gov", "title": "SAMHSA FindTreatment.gov listing",
+            "quote": "%s, %s (phone %s)" % (name, addr, r.get("phone")),
+            "flag": "from SAMHSA FindTreatment.gov only: survey data, may be old. Call or check the website before you publish",
+        })
+    return out
+
+
+HRSA_URL = "https://data.hrsa.gov/DataDownload/DD_Files/Health_Center_Service_Delivery_and_LookAlike_Sites.csv"
+
+
+def miles_between(lat1, lon1, lat2, lon2):
+    p = math.pi / 180
+    h = 0.5 - math.cos((lat2 - lat1) * p) / 2 + math.cos(lat1 * p) * math.cos(lat2 * p) * (1 - math.cos((lon2 - lon1) * p)) / 2
+    return 3958.8 * 2 * math.asin(math.sqrt(h))
+
+
+def hrsa_items(center, miles, limit=25):
+    """Federally funded health centers near the center (HRSA CSV). They must offer a sliding fee.
+    The file does not say which sites offer counseling, so every row gets a check flag."""
+    try:
+        req = urllib.request.Request(HRSA_URL, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            text = r.read().decode("utf-8-sig", "replace")
+    except Exception as e:
+        log("  HRSA download failed: %s: skipped" % e)
+        return []
+    found = []
+    for row in csv.DictReader(io.StringIO(text)):
+        if (row.get("Site Status Description") or "").strip() != "Active":
+            continue
+        try:
+            lat, lon = float(row["Geocoding Artifact Address Primary Y Coordinate"]), float(row["Geocoding Artifact Address Primary X Coordinate"])
+        except (KeyError, ValueError):
+            continue
+        d = miles_between(center["lat"], center["lon"], lat, lon)
+        if d <= miles:
+            found.append((d, row))
+    found.sort(key=lambda x: x[0])
+    out = []
+    for d, row in found[:limit]:
+        name = row.get("Site Name", "").strip().title()
+        addr = ", ".join(x for x in (row.get("Site Address", "").title(), row.get("Site City", "").title(),
+                                      row.get("Site State Abbreviation"), (row.get("Site Postal Code") or "")[:5]) if x)
+        hrs = (row.get("Operating Hours per Week") or "").split(".")[0]
+        out.append({
+            "phone": row.get("Site Telephone Number"), "name": name, "address": addr, "website": row.get("Site Web Address"),
+            "description": "Federally funded health center. Primary care; many offer counseling.",
+            "cost": "Sliding fee scale based on income (required for federally funded health centers)",
+            "category": "This month", "urgency": "this-month", "tags": ["health-center", "sliding-scale"],
+            "url": "https://data.hrsa.gov/data/download", "title": "HRSA health center site list",
+            "quote": "%s, %s (phone %s, open %s hours a week, %.1f miles from center)" % (name, addr, row.get("Site Telephone Number"), hrs or "?", d),
+            "flag": "from the HRSA site list only: it does not say whether this site offers counseling. Check before you publish",
+        })
+    return out
+
+
+NPI_URL = "https://npiregistry.cms.hhs.gov/api/"
+NPI_SKIP = re.compile(r"speech|physical therapy|dental|chiropract|optom|pharmac", re.I)
+NPI_KEEP = re.compile(r"counsel|psycholog|social work|mental health|behavior|substance|psychiatr|marriage|addiction", re.I)
+
+
+def npi_items(zips, state, limit=25, min_year=2023):
+    """Counseling organizations from the NPI Registry. It has name, phone, address and a
+    last-updated date. It has no cost, no hours and no crisis information."""
+    seen, out = set(), []
+    for z in zips:
+        q = {"version": "2.1", "postal_code": z, "enumeration_type": "NPI-2", "limit": 200}
+        if state:
+            q["state"] = state
+        d = http_json(urllib.request.Request(NPI_URL + "?" + urllib.parse.urlencode(q), headers={"User-Agent": UA}))
+        for r in (d or {}).get("results", []):
+            b = r.get("basic", {})
+            upd = (b.get("last_updated") or "")[:4]
+            tax = " ".join((t.get("desc") or "") for t in r.get("taxonomies", []) if t.get("primary"))
+            loc = next((a for a in r.get("addresses", []) if a.get("address_purpose") == "LOCATION"), None)
+            if not loc or not NPI_KEEP.search(tax) or not upd.isdigit() or int(upd) < min_year:
+                continue
+            ph = digits(loc.get("telephone_number"))
+            if len(ph) != 10 or ph in seen:
+                continue
+            seen.add(ph)
+            name = re.sub(r"\b(Llc|Pllc|Pc|Md|Psyd|Inc|Llp)\b", lambda m: m.group(1).upper(), (b.get("organization_name") or "").title())
+            if NPI_SKIP.search(name):
+                continue
+            addr = ", ".join(x for x in ((loc.get("address_1") or "").title(), (loc.get("city") or "").title(), loc.get("state"), (loc.get("postal_code") or "")[:5]) if x)
+            out.append((b.get("last_updated") or "", {
+                "phone": loc.get("telephone_number"), "name": name, "address": addr,
+                "description": tax, "category": "This month", "urgency": "this-month", "tags": ["counseling", "npi"],
+                "url": "https://npiregistry.cms.hhs.gov/provider-view/" + str(r.get("number")), "title": "NPI Registry record",
+                "quote": "%s, %s (phone %s, record updated %s, type: %s)" % (name, addr, loc.get("telephone_number"), b.get("last_updated"), tax),
+                "flag": "from the NPI Registry only: it shows the provider exists, not cost, hours or if they take new clients. Call before you publish",
+            }))
+    out.sort(key=lambda x: x[0], reverse=True)
+    return [x[1] for x in out[:limit]]
 
 
 def brave_search(query, count=10):
@@ -339,7 +445,7 @@ def site_name(title, url):
     return host
 
 
-def build(place, topics, per_topic, pause, zips=None, center=None, email=None, samhsa_miles=0):
+def build(place, topics, per_topic, pause, zips=None, center=None, email=None, samhsa_miles=0, hrsa_miles=0, npi_state=None, use_npi=False):
     today = datetime.date.today().isoformat()
     place_key = re.sub(r"\s+(county|parish|borough)\b.*", "", place.split(",")[0].strip(), flags=re.I)
     search_log = []
@@ -453,14 +559,19 @@ def build(place, topics, per_topic, pause, zips=None, center=None, email=None, s
                 item["address"] = p["address"]
             merged[primary] = item
     if samhsa_miles and center:
-        samhsa_merge(merged, samhsa_rows(center, samhsa_miles, 25), today)
+        ext_merge(merged, samhsa_items(samhsa_rows(center, samhsa_miles, 25)), today, "FindTreatment.gov")
+    if hrsa_miles and center:
+        ext_merge(merged, hrsa_items(center, hrsa_miles), today, "HRSA health centers")
+    if use_npi and zips:
+        ext_merge(merged, npi_items(zips, npi_state), today, "NPI Registry")
     resources = []
     for primary, item in merged.items():
         hosts = {urllib.parse.urlparse(s["url"]).hostname for s in item["sources"]} | global_hosts.get(primary, set())
         flags = ["name comes from the page heading: replace with the provider name"]
-        if item.pop("_samhsa", False):
-            flags = ["from SAMHSA FindTreatment.gov only: survey data, may be old. Call or check the website before you publish"]
-            item["review"]["confidence"] = "SAMHSA listing only"
+        ext = item.pop("_ext", None)
+        if ext:
+            flags = [ext[1]]
+            item["review"]["confidence"] = ext[0] + " only"
         elif len(hosts) >= 2:
             item["review"]["confidence"] = "phone seen on %d sites" % len(hosts)
         else:
@@ -474,7 +585,7 @@ def build(place, topics, per_topic, pause, zips=None, center=None, email=None, s
             flags.append("not an official or nonprofit site")
         if not item.pop("_place", True):
             flags.append(f"no source page mentions '{place_key}': it may be for another area")
-        if item["review"]["confidence"] != "SAMHSA listing only":
+        if not ext:
             flags.append("check the quote: this tool does not understand sentences, so the phone may belong to a different service")
         if not item["hours"]:
             flags.append("hours not found")
@@ -533,6 +644,10 @@ def main():
     ap.add_argument("--email", help="address for the app's 'Report a problem' button (it will be public)")
     ap.add_argument("--samhsa-miles", type=float, default=0, metavar="MILES",
                     help="also add mental health facilities from FindTreatment.gov within this many miles of --lat/--lon (optional, may stop working)")
+    ap.add_argument("--hrsa-miles", type=float, default=0, metavar="MILES",
+                    help="also add federally funded health centers (HRSA, sliding fee) within this many miles of --lat/--lon")
+    ap.add_argument("--npi", action="store_true", help="also add counseling organizations from the NPI Registry for the --zips")
+    ap.add_argument("--state", help="two-letter state for the NPI search, for example MI")
     ap.add_argument("--pause", type=float, default=1.2, help="seconds between searches (free plan limit)")
     a = ap.parse_args()
     topics = list(TOPICS)
@@ -540,7 +655,7 @@ def main():
         topics.append(SEASON_TOPICS[a.season])
     zips = [z.strip() for z in a.zips.split(",") if re.fullmatch(r"\d{5}", z.strip())] if a.zips else None
     center = {"lat": a.lat, "lon": a.lon} if a.lat is not None and a.lon is not None else None
-    d = build(a.place, topics, a.per_topic, a.pause, zips, center, a.email, a.samhsa_miles)
+    d = build(a.place, topics, a.per_topic, a.pause, zips, center, a.email, a.samhsa_miles, a.hrsa_miles, (a.state or '').upper() or None, a.npi)
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(d, f, indent=2, ensure_ascii=False)
     report(d)
