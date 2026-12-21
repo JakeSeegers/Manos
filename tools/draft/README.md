@@ -1,0 +1,45 @@
+# Draft tool for area resource lists
+
+This tool makes a **draft** resource list for one area. It uses no AI model.
+A person must review every entry before learners see it.
+
+## What it does
+1. Searches the web with Brave Search for four topics: crisis, peer support, substance use, counseling. Add `--season winter` for warming centers, or `--season summer` for cooling centers.
+2. Keeps pages from `.gov`, `.org`, `.edu` and `.us` sites. It skips review and directory sites.
+3. Reads the pages with Tavily Extract.
+4. Pulls out phone numbers, hours, cost words and addresses with simple rules.
+5. Groups the results as **Tonight**, **This week** and **This month**.
+6. Merges listings that share a phone number, and counts how many sites show it.
+7. Writes a JSON file. The file loads into the app, which ignores the extra fields.
+
+## How to run
+You need Python 3. You need no other packages.
+
+```bash
+export BRAVE_API_KEY="your key"
+export TAVILY_API_KEY="your key"
+python3 tools/draft/draft_region.py "Garfield County, Montana (Jordan)" --season winter --out draft.json
+```
+
+Use the full state name and the main town. A short name such as "Garfield County, MT" can find pages for other places.
+
+## What every listing carries
+- `sources`: the page link and a short quote around each phone number. Read the quote first.
+- `review.flags`: things to check. Examples: only one site shows this number, no page mentions the place, hours not found.
+- `lastVerified`: empty until a person confirms the entry.
+- `review.status`: `draft`, or `hard-coded` for 988 and the Crisis Text Line.
+
+## Leads
+`leads` lists pages the tool did not turn into listings. Most are list pages with many services, such as a county guide. These are often the best sources. Read them by hand.
+
+## Known limits (tested on two areas)
+- The tool does not understand sentences. In one test it took a child advocacy referral number as a counseling number. The quote made this easy to see.
+- Names come from page headings. Replace them with the provider name.
+- Pages with many phone numbers go to leads, so the best local guides are not turned into listings.
+- A rural area gives less. Garfield County, MT gave no local listings, only leads.
+- Nothing here checks that a number still works. Call it.
+
+## Rules for use
+- Never publish a draft without review.
+- Keep the source link for every entry.
+- Do not put API keys in files in this repository.
