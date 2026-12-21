@@ -26,3 +26,9 @@ If there is no quote, the field stays empty. Tags may only come from `taxonomy.j
 3. A tag with no supporting quote is dropped.
 4. `lastVerified` is never set by the tool. A person sets it.
 5. A field the page does not mention is `null`, not a guess.
+
+## Focus rule
+
+The app is about mental health and substance use. Each service tag in `taxonomy.json` has a tier:
+`core` (mental health and substance use help) or `support` (housing, jobs, food, family, money).
+A listing with only `support` tags is allowed, but it sorts below core listings in its group.

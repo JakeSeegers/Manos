@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Edit this list. The draft tool may only use these ids. A tag needs a quote from the source page that supports it. Keep 'warming-center', 'cooling-center' and '24-7' as they are: the app uses them.",
+  "note": "Edit this list. The draft tool may only use these ids. A tag needs a quote from the source page that supports it. Keep 'warming-center', 'cooling-center' and '24-7' as they are: the app uses them. Tier: 'core' = mental health and substance use help (the focus). 'support' = other needs that often come with a crisis. Support tags are allowed, but a listing with only support tags is sorted below core listings in its group.",
   "groups": [
     {
       "id": "service",
@@ -9,122 +9,146 @@
         {
           "id": "crisis-line",
           "label": "Crisis line",
-          "help": "Phone, text or chat support for someone in crisis"
+          "help": "Phone, text or chat support for someone in crisis",
+          "tier": "core"
         },
         {
           "id": "mobile-crisis",
           "label": "Mobile crisis team",
-          "help": "A team that comes to the person"
+          "help": "A team that comes to the person",
+          "tier": "core"
         },
         {
           "id": "emergency-room",
           "label": "Emergency room or crisis center",
-          "help": "Walk-in emergency or psychiatric emergency care"
+          "help": "Walk-in emergency or psychiatric emergency care",
+          "tier": "core"
         },
         {
           "id": "peer-support",
           "label": "Peer support / warmline",
-          "help": "Non-emergency talk with someone with lived experience"
+          "help": "Non-emergency talk with someone with lived experience",
+          "tier": "core"
         },
         {
           "id": "counseling",
           "label": "Counseling / therapy",
-          "help": "Talk therapy with a counselor or therapist"
+          "help": "Talk therapy with a counselor or therapist",
+          "tier": "core"
         },
         {
           "id": "psychiatry",
           "label": "Psychiatry / medication",
-          "help": "Prescribing and medication care"
+          "help": "Prescribing and medication care",
+          "tier": "core"
         },
         {
           "id": "substance-treatment",
           "label": "Substance use treatment",
-          "help": "Detox, outpatient, residential or medication treatment"
+          "help": "Detox, outpatient, residential or medication treatment",
+          "tier": "core"
         },
         {
           "id": "support-group",
           "label": "Support group",
-          "help": "Group meetings, for example NAMI or recovery groups"
+          "help": "Group meetings, for example NAMI or recovery groups",
+          "tier": "core"
         },
         {
           "id": "case-management",
           "label": "Case management",
-          "help": "Help to arrange care, benefits and housing"
+          "help": "Help to arrange care, benefits and housing",
+          "tier": "core"
         },
         {
           "id": "primary-care",
           "label": "Health center / primary care",
-          "help": "Low-cost general care, may include behavioral health"
+          "help": "Low-cost general care, may include behavioral health",
+          "tier": "support"
         },
         {
           "id": "shelter",
           "label": "Shelter",
-          "help": "A place to sleep tonight"
+          "help": "A place to sleep tonight",
+          "tier": "core"
         },
         {
           "id": "warming-center",
           "label": "Warming center",
-          "help": "A place to get out of the cold. The app moves these up in cold weather"
+          "help": "A place to get out of the cold. The app moves these up in cold weather",
+          "tier": "core"
         },
         {
           "id": "cooling-center",
           "label": "Cooling center",
-          "help": "A place to get out of the heat. The app moves these up in hot weather"
+          "help": "A place to get out of the heat. The app moves these up in hot weather",
+          "tier": "core"
         },
         {
           "id": "food",
           "label": "Food",
-          "help": "Meals or a food pantry"
+          "help": "Meals or a food pantry",
+          "tier": "support"
         },
         {
           "id": "domestic-violence",
           "label": "Domestic or sexual violence help",
-          "help": "Shelter, advocacy or hotline for survivors"
+          "help": "Shelter, advocacy or hotline for survivors",
+          "tier": "support"
         },
         {
           "id": "detox",
           "label": "Detox",
-          "help": "Medically supervised withdrawal"
+          "help": "Medically supervised withdrawal",
+          "tier": "core"
         },
         {
           "id": "residential-treatment",
           "label": "Residential treatment / rehab",
-          "help": "Live-in treatment program"
+          "help": "Live-in treatment program",
+          "tier": "core"
         },
         {
           "id": "inpatient-psychiatric",
           "label": "Inpatient psychiatric unit",
-          "help": "Hospital stay for psychiatric care, including involuntary exam facilities"
+          "help": "Hospital stay for psychiatric care, including involuntary exam facilities",
+          "tier": "core"
         },
         {
           "id": "transitional-housing",
           "label": "Transitional housing",
-          "help": "Longer stay than a shelter, often with a program"
+          "help": "Longer stay than a shelter, often with a program",
+          "tier": "support"
         },
         {
           "id": "housing-help",
           "label": "Housing help",
-          "help": "Help to find or keep housing"
+          "help": "Help to find or keep housing",
+          "tier": "support"
         },
         {
           "id": "employment",
           "label": "Job and career help",
-          "help": ""
+          "help": "",
+          "tier": "support"
         },
         {
           "id": "family-support",
           "label": "Parent and family support",
-          "help": "Home visiting, parenting and child programs"
+          "help": "Home visiting, parenting and child programs",
+          "tier": "support"
         },
         {
           "id": "pregnancy-support",
           "label": "Pregnancy and new-parent support",
-          "help": "Check what each program offers before you share it"
+          "help": "Check what each program offers before you share it",
+          "tier": "support"
         },
         {
           "id": "financial-help",
           "label": "Money and benefits help",
-          "help": ""
+          "help": "",
+          "tier": "support"
         }
       ]
     },
