@@ -1246,7 +1246,8 @@
       const o = Object.assign({}, x);
       if (typeof o.website === 'string' && o.website && !/^https?:\/\//i.test(o.website)) o.website = 'https://' + o.website;
       delete o.lastVerified; delete o.confirmedBy;
-      o.notes = [o.sourceNote, 'Not confirmed by a person. Call to check.'].filter(Boolean).join(' ');
+      const lvName = { 1: 'Level 1: crisis, mental health and substance use', 2: 'Level 2: a safe place to stay', 3: 'Level 3: other needs' }[o.level];
+      o.notes = [lvName, o.sourceNote, 'Not confirmed by a person. Call to check.'].filter(Boolean).join(' · ');
       return o;
     }).sort((a, b) => (rank[a.category] ?? 3) - (rank[b.category] ?? 3));
     return { area: d.area || 'Your area', updated: new Date().toISOString().slice(0, 10),
@@ -1260,21 +1261,29 @@
     const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
     if (!res.ok) return null;
     pendingNotice = [LIVE_NOTICE + (d.status === 'pending' ? ' We are still searching. More may be added in a few minutes.' : '')];
-    if (d.status === 'pending') pollLive(zip);
+    if (d.status === 'pending') pollLive(zip, d.listings.length);
     return { ok: true, region: d.area, live: true };
   }
-  function pollLive(zip) {
+  function pollLive(zip, known) {
     clearInterval(liveTimer);
-    let n = 0;
+    let n = 0, last = known || 0;
     liveTimer = setInterval(async () => {
-      if (++n > 30) { clearInterval(liveTimer); return; }
+      if (++n > 36) { clearInterval(liveTimer); return; }
       const d = await callLive(zip);
-      if (!d || d.status === 'error') { clearInterval(liveTimer); return; }
-      if (d.status === 'ready') {
-        clearInterval(liveTimer);
+      if (!d || d.status === 'error' || d.status === 'busy') { clearInterval(liveTimer); return; }
+      const count = Array.isArray(d.listings) ? d.listings.length : 0;
+      const done = d.status === 'ready';
+      if (count > last || done) {
+        const grew = count > last;
+        last = count;
         const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
-        if (res.ok) { pendingNotice = [LIVE_NOTICE]; toast('More results were added to your list.'); if (/^#\/(browse)?$|^$/.test(location.hash)) route(); }
+        if (res.ok) {
+          pendingNotice = [LIVE_NOTICE + (done ? '' : ' We are still searching. More may be added.')];
+          if (grew) toast('More results were added to your list.');
+          if (/^(#\/?(browse)?)?$/.test(location.hash)) route();
+        }
       }
+      if (done) clearInterval(liveTimer);
     }, 10000);
   }
 

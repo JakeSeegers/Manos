@@ -127,26 +127,34 @@ function parseCsv(t: string): string[][] {
 // ---- Web search + Gemini (slow part, runs in the background) ----
 // Referral and lead-generation sites: they often sell patient referrals to paid rehabs.
 const BLOCK_HOSTS = /facebook|yelp|reddit|youtube|psychologytoday|rehab|treatment(center|division|finder|\.com|\.org)|addiction(center|treat|help|resource)|recovery(\.org|\.com)|mentalhealthclinics|therapyden|goodtherapy|healthgrades|findatreatment|drugabuse\.com|americanaddictioncenters/i;
-const TOPICS = [
-  "mental health crisis counseling walk-in", "substance use treatment addiction recovery", "peer support warmline helpline",
-  "homeless shelter housing assistance", "domestic violence sexual assault help", "youth teen crisis runaway services",
+// Three levels. Level 1 is the focus (mental health, substance use, crisis). Levels 2 and 3 are other needs.
+export const LEVELS: { level: number; pages: number; topics: string[] }[] = [
+  { level: 1, pages: 12, topics: [
+    "mental health crisis line mobile crisis team", "emergency room psychiatric crisis center inpatient detox",
+    "peer support warmline", "counseling therapy sliding scale community mental health", "substance use treatment opioid recovery services" ] },
+  { level: 2, pages: 8, topics: [
+    "emergency shelter homeless services", "warming center cooling center", "transitional housing housing assistance",
+    "domestic violence shelter sexual assault youth runaway services" ] },
+  { level: 3, pages: 8, topics: [
+    "food pantry free meals", "veterans mental health services", "NAMI support groups",
+    "employment help family support financial assistance", "older adults senior services LGBTQ support" ] },
 ];
-const SYSTEM = `You read ONE web page and list the mental-health, substance-use or crisis support services it describes for the given area.
+const SYSTEM = `You read ONE web page and list the support services it describes for the given area. Focus on the kinds of help named on the LOOKING FOR line.
 Rules: Use only what the page says. Never guess. Each service needs a phone number copied from the page, and a short exact quote from the page that holds that phone number.
 "hours" means when that PHONE can be reached, only if the page says so, else empty. Cost/eligibility/languages only if the page says so.
-Skip services that are far away from the area, dental, or not about support. Return JSON: {"services":[{"name","phone","description","hours","cost","eligibility","address","quote","category"}]}
+Skip services that are far away from the area, dental, or that are not a service a person can call for help. Return JSON: {"services":[{"name","phone","description","hours","cost","eligibility","address","quote","category"}]}
 category is one of: "Tonight" (24/7 crisis, shelter now), "This week" (counseling, treatment, intake), "This month" (long-term, housing programs).`;
 
-export async function geminiExtract(env: Env, pageText: string, where: string): Promise<any[]> {
+export async function geminiExtract(env: Env, pageText: string, where: string, looking = "", stats?: Stats): Promise<any[]> {
   const h: Record<string, string> = { "Content-Type": "application/json" };
   if (env.GEMINI) h.Authorization = "Bearer " + env.GEMINI;
   for (let a = 0; a < 3; a++) {
     const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
       method: "POST", headers: h,
       body: JSON.stringify({ model: env.model || "gemini-3.1-flash-lite", response_format: { type: "json_object" },
-        messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `Area: ${where}\n\nPAGE TEXT:\n${pageText.slice(0, 14000)}` }] }),
+        messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `Area: ${where}\nLOOKING FOR: ${looking}\n\nPAGE TEXT:\n${pageText.slice(0, 14000)}` }] }),
     });
-    if (r.status === 429 || r.status === 503) { await new Promise((s) => setTimeout(s, 1500 * (a + 1))); continue; }
+    if (r.status === 429 || r.status === 503) { if (stats) stats.limited++; await new Promise((s) => setTimeout(s, 1500 * (a + 1))); continue; }
     if (!r.ok) throw new Error("gemini " + r.status);
     const j = await r.json();
     try { return JSON.parse(j.choices[0].message.content).services || []; } catch { return []; }
@@ -155,63 +163,76 @@ export async function geminiExtract(env: Env, pageText: string, where: string): 
 }
 
 // Keep a service only if its phone and its quote are really on the page.
-export function checkService(s: any, pageText: string): boolean {
+export function dropReason(s: any, pageText: string): string {
   const ph = digits(s?.phone);
-  if (ph.length !== 10 || !s?.name || !s?.quote) return false;
+  if (ph.length !== 10 || !s?.name || !s?.quote) return "nophone";
   const page = norm(pageText);
-  if (!page.includes(norm(String(s.quote)))) return false;
-  if (!digits(page).includes(ph)) return false;
-  if (!digits(String(s.quote)).includes(ph)) return false;
-  return true;
+  if (!page.includes(norm(String(s.quote)))) return "quote";
+  if (!digits(page).includes(ph) || !digits(String(s.quote)).includes(ph)) return "phone";
+  return "";
 }
+export function checkService(s: any, pageText: string): boolean { return dropReason(s, pageText) === ""; }
 
-export type Stats = { searches: number; failed: number };
-export async function webSearch(env: Env, p: Place, stats: Stats = { searches: 0, failed: 0 }): Promise<Listing[]> {
+export type Stats = { searches: number; failed: number; urls: number; read: number; proposed: number; kept: number; limited: number; dQuote: number; dPhone: number; dNoPhone: number; dToll: number; dDup: number; err: string };
+export const newStats = (): Stats => ({ searches: 0, failed: 0, urls: 0, read: 0, proposed: 0, kept: 0, limited: 0, dQuote: 0, dPhone: 0, dNoPhone: 0, dToll: 0, dDup: 0, err: "" });
+export async function webSearch(env: Env, p: Place, stats: Stats = newStats(), onLevel: (level: number, found: Listing[]) => Promise<void> = async () => {}): Promise<Listing[]> {
   const where = p.name;
-  const urls = new Map<string, string>();
-  for (const t of TOPICS) {
-    stats.searches++;
-    try {
-      const h: Record<string, string> = {};
-      if (env.BRAVE) h["X-Subscription-Token"] = env.BRAVE;
-      const d = await getJson(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(t + " " + where)}&count=6`, { headers: h });
-      for (const r of d?.web?.results || []) {
-        if (!/\.(pdf|jpg|png)$/i.test(r.url) && !BLOCK_HOSTS.test(r.url)) urls.set(r.url, r.title || "");
-      }
-    } catch { stats.failed++; /* Brave refused or is out of credit */ }
-    await new Promise((s) => setTimeout(s, 700));
-  }
-  const list = [...urls.keys()].slice(0, 24);
   const found = new Map<string, Listing>();
-  for (let i = 0; i < list.length; i += 6) {
-    const batch = list.slice(i, i + 6);
-    let pages: any[] = [];
-    try {
-      const h: Record<string, string> = { "Content-Type": "application/json" };
-      if (env.TAVILY) h.Authorization = "Bearer " + env.TAVILY;
-      const d = await getJson("https://api.tavily.com/extract", { method: "POST", headers: h, body: JSON.stringify({ urls: batch }) }, 40000);
-      pages = d?.results || [];
-    } catch { continue; }
-    await Promise.all(pages.map(async (pg) => {
+  const seen = new Set<string>();
+  for (const lv of LEVELS) {
+    const urls = new Map<string, string>();
+    for (const t of lv.topics) {
+      stats.searches++;
       try {
-        const text: string = pg.raw_content || "";
-        if (text.length < 200) return;
-        for (const s of await geminiExtract(env, text, where)) {
-          if (!checkService(s, text)) continue;
-          const d = digits(s.phone);
-          if (found.has(d)) continue;
-          if (/^(800|833|844|855|866|877|888)/.test(d)) continue; // toll-free numbers on web pages are mostly referral lines
-          let cat = ["Tonight", "This week", "This month"].includes(s.category) ? s.category : "This week";
-          if (cat === "Tonight" && !/24\s*\/\s*7|24 hours|around the clock/i.test(String(s.hours || ""))) cat = "This week";
-          found.set(d, base({
-            name: String(s.name).slice(0, 120), phone: d, description: String(s.description || "").slice(0, 400),
-            address: s.address ? String(s.address).slice(0, 160) : undefined, hours: s.hours ? String(s.hours).slice(0, 120) : undefined,
-            cost: s.cost ? String(s.cost).slice(0, 120) : undefined, eligibility: s.eligibility ? String(s.eligibility).slice(0, 160) : undefined,
-            website: pg.url, category: cat, urgency: cat === "Tonight" ? "tonight" : cat === "This week" ? "this-week" : "this-month",
-          }, "web", { sourceNote: "Found on the web: " + pg.url }));
+        const h: Record<string, string> = {};
+        if (env.BRAVE) h["X-Subscription-Token"] = env.BRAVE;
+        const d = await getJson(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(t + " " + where)}&count=6`, { headers: h });
+        for (const r of d?.web?.results || []) {
+          if (!/\.(pdf|jpg|png)$/i.test(r.url) && !BLOCK_HOSTS.test(r.url) && !seen.has(r.url)) urls.set(r.url, r.title || "");
         }
-      } catch { /* one bad page is fine */ }
-    }));
+      } catch (e) { stats.failed++; stats.err ||= "brave: " + String(e).slice(0, 60); }
+      await new Promise((s) => setTimeout(s, 700));
+    }
+    const list = [...urls.keys()].slice(0, lv.pages);
+    list.forEach((u) => seen.add(u));
+    stats.urls += list.length;
+    const looking = lv.topics.join("; ");
+    for (let i = 0; i < list.length; i += 6) {
+      const batch = list.slice(i, i + 6);
+      let pages: any[] = [];
+      try {
+        const h: Record<string, string> = { "Content-Type": "application/json" };
+        if (env.TAVILY) h.Authorization = "Bearer " + env.TAVILY;
+        const d = await getJson("https://api.tavily.com/extract", { method: "POST", headers: h, body: JSON.stringify({ urls: batch }) }, 40000);
+        pages = d?.results || [];
+      } catch (e) { stats.err ||= "tavily: " + String(e).slice(0, 60); continue; }
+      await Promise.all(pages.map(async (pg) => {
+        try {
+          const text: string = pg.raw_content || "";
+          if (text.length < 200) return;
+          stats.read++;
+          for (const s of await geminiExtract(env, text, where, looking, stats)) {
+            stats.proposed++;
+            const why = dropReason(s, text);
+            if (why) { if (why === "quote") stats.dQuote++; else if (why === "phone") stats.dPhone++; else stats.dNoPhone++; continue; }
+            const d = digits(s.phone);
+            if (found.has(d)) { stats.dDup++; continue; }
+            if (/^(800|833|844|855|866|877|888)/.test(d)) { stats.dToll++; continue; } // toll-free numbers on web pages are mostly referral lines
+            let cat = ["Tonight", "This week", "This month"].includes(s.category) ? s.category : (lv.level === 3 ? "This month" : "This week");
+            if (cat === "Tonight" && !/24\s*\/\s*7|24 hours|around the clock/i.test(String(s.hours || ""))) cat = "This week";
+            stats.kept++;
+            found.set(d, base({
+              name: String(s.name).slice(0, 120), phone: d, description: String(s.description || "").slice(0, 400),
+              address: s.address ? String(s.address).slice(0, 160) : undefined, hours: s.hours ? String(s.hours).slice(0, 120) : undefined,
+              cost: s.cost ? String(s.cost).slice(0, 120) : undefined, eligibility: s.eligibility ? String(s.eligibility).slice(0, 160) : undefined,
+              website: pg.url, category: cat, urgency: cat === "Tonight" ? "tonight" : cat === "This week" ? "this-week" : "this-month",
+              tags: lv.level === 3 ? ["other-support"] : undefined,
+            }, "web", { sourceNote: "Found on the web: " + pg.url, level: lv.level }));
+          }
+        } catch (e) { stats.err ||= "gemini: " + String(e).slice(0, 60); }
+      }));
+    }
+    await onLevel(lv.level, [...found.values()]);
   }
   return [...found.values()];
 }
