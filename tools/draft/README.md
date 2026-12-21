@@ -83,3 +83,36 @@ python3 enrich_llm.py draft.json --limit 3 --out enriched.json
 - The phone, `lastVerified` and urgency are not set by the model. Urgency comes from the tags by rule.
 - The checks catch invented facts. They cannot catch a page that says something wrong, so a person confirms.
 - Cloud sessions cannot save an Anthropic key as a network secret, so run this step locally.
+
+## Recording a confirmation (no login needed)
+
+After a person calls, visits or checks a listing's own website:
+
+```bash
+python3 tools/draft/confirm.py washtenaw-mi delonis-center --by "Jane Doe (MHFA instructor)" --method called
+python3 tools/draft/confirm.py washtenaw-mi --list-unverified    # see which listings no person has confirmed
+```
+
+It sets `confirmedBy` and `lastVerified` on the listing and adds a line to `regions/confirmations.jsonl`.
+The app then shows "Confirmed by Jane Doe (MHFA instructor), Dec 21, 2026". Merge the change to publish it.
+
+### Using Gemini instead of Claude
+
+```bash
+python3 enrich_llm.py draft.json --provider gemini --limit 3
+```
+
+- Default model: `gemini-3.1-flash-lite` (fast). `gemini-3.5-flash` often answered "high demand" (503) when tested.
+- On your own computer set `GEMINI_API_KEY`. In a cloud session, save the key with the secure form and the proxy adds it.
+- Tested on four Washtenaw pages: it matched my hand-made results for the warmline (hours 10am to 2am) and SafeHouse (24/7).
+  It sometimes writes cost as a short word like "free" or "sliding-scale" instead of a sentence, so a reviewer should reword it.
+- The same code checks apply: a field with no matching quote is dropped.
+
+## Run it from GitHub (no command line)
+
+One time: in the repo go to Settings, Secrets and variables, Actions, and add three secrets:
+`BRAVE_API_KEY`, `TAVILY_API_KEY` and `GEMINI_API_KEY`.
+
+Each time: Actions tab, "Draft a region", Run workflow. Fill in the place, state, ZIP codes and center point.
+When it finishes, download the `draft-region` file. It holds `draft.json` and `enriched.json`.
+Every listing is a draft. A person must check each one before it goes in a region file.

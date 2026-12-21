@@ -1,0 +1,230 @@
+// Live lookup for any US ZIP. Plain fetch only, so it runs in Supabase (Deno) and in Node 22.
+// Rule: nothing here is "confirmed". Every listing is marked unconfirmed. Only a person confirms.
+export type Env = { BRAVE?: string; TAVILY?: string; GEMINI?: string; model?: string };
+export type Listing = Record<string, unknown> & { id: string; name: string; phone: string };
+const UA = "manos-resource-finder/1.0";
+const digits = (s: unknown) => String(s ?? "").replace(/\D/g, "").replace(/^1(\d{10})$/, "$1");
+const fmtPhone = (d: string) => (d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : d);
+export const norm = (s: string) => s.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ").trim();
+
+async function getJson(url: string, init: RequestInit = {}, ms = 25000): Promise<any> {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  try {
+    const r = await fetch(url, { ...init, signal: c.signal, headers: { "User-Agent": UA, Accept: "application/json", ...(init.headers || {}) } });
+    if (!r.ok) throw new Error(`${r.status} ${url.split("?")[0]}`);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+
+export type Place = { lat: number; lon: number; areaId: string; name: string; state: string };
+async function zipCenter(zip: string): Promise<{ lat: number; lon: number } | null> {
+  try {
+    const n = await getJson(`https://nominatim.openstreetmap.org/search?postalcode=${zip}&country=us&format=json&limit=1`);
+    if (n[0]) return { lat: Number(n[0].lat), lon: Number(n[0].lon) };
+  } catch { /* try the backup */ }
+  try {
+    const z = await getJson(`https://api.zippopotam.us/us/${zip}`);
+    const pl = z?.places?.[0];
+    if (pl) return { lat: Number(pl.latitude), lon: Number(pl.longitude) };
+  } catch { /* give up */ }
+  return null;
+}
+export async function placeForZip(zip: string): Promise<Place | null> {
+  const c = await zipCenter(zip);
+  if (!c) return null;
+  const { lat, lon } = c;
+  const g = await getJson(`https://geocoding.geo.census.gov/geocoder/geographies/coordinates?x=${lon}&y=${lat}&benchmark=Public_AR_Current&vintage=Current_Current&format=json`);
+  const geo = g?.result?.geographies || {};
+  const co = (geo.Counties || [])[0], st = (geo.States || [])[0];
+  if (!co || !st) return null;
+  return { lat, lon, areaId: `${st.STUSAB}-${co.STATE}${co.COUNTY}`, name: `${co.NAME}, ${st.STUSAB}`, state: st.STUSAB };
+}
+
+const miles = (a1: number, o1: number, a2: number, o2: number) => {
+  const p = Math.PI / 180;
+  const h = 0.5 - Math.cos((a2 - a1) * p) / 2 + Math.cos(a1 * p) * Math.cos(a2 * p) * (1 - Math.cos((o2 - o1) * p)) / 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+};
+
+const FLAG = "Not confirmed by a person. Call to check before you rely on it.";
+function base(o: Partial<Listing> & { name: string; phone: string }, source: string, extra: Record<string, unknown>): Listing {
+  const d = digits(o.phone);
+  return { id: `${source}-${d}`, category: "This month", urgency: "this-month", ...o, phone: fmtPhone(d), source, notes: FLAG, ...extra } as Listing;
+}
+
+export async function samhsa(p: Place, mi = 15, limit = 40): Promise<Listing[]> {
+  const q = new URLSearchParams({ sAddr: `"${p.lat},${p.lon}"`, limitType: "2", limitValue: String(Math.round(mi * 1609.34)), sType: "mh", pageSize: String(limit), page: "1", sort: "0" });
+  const d = await getJson("https://findtreatment.gov/locator/exportsAsJson/v2?" + q);
+  const out: Listing[] = [];
+  for (const r of d?.rows || []) {
+    const ph = digits(r.phone || r.intake1);
+    if (ph.length !== 10) continue;
+    const svc: Record<string, string> = {};
+    for (const s of r.services || []) svc[s.f2] = s.f3 || "";
+    const crisis = "EMS" in svc;
+    out.push(base({
+      name: [r.name1, r.name2].filter(Boolean).join(" - "), phone: ph,
+      address: [r.street1, r.city, r.state, r.zip].filter(Boolean).join(", "), website: r.website || undefined,
+      description: svc.TC || "Mental health treatment facility (SAMHSA FindTreatment.gov).",
+      insurance: svc.PAY || undefined, cost: "PYAS" in svc ? "Sliding fee scale (fee is based on income)" : undefined,
+      category: crisis ? "This week" : "This month", urgency: crisis ? "this-week" : "this-month",
+      tags: ["samhsa"].concat(crisis ? ["crisis-services"] : []),
+    }, "samhsa", { sourceNote: "SAMHSA FindTreatment.gov (survey data, may be old)" }));
+  }
+  return out;
+}
+
+export async function hrsa(p: Place, mi = 15, limit = 15): Promise<Listing[]> {
+  const r = await fetch("https://data.hrsa.gov/DataDownload/DD_Files/Health_Center_Service_Delivery_and_LookAlike_Sites.csv", { headers: { "User-Agent": UA } });
+  if (!r.ok) throw new Error("hrsa " + r.status);
+  const text = await r.text();
+  const rows = parseCsv(text);
+  const h = rows[0].map((x) => x.replace(/^\uFEFF/, ""));
+  const ix = (n: string) => h.indexOf(n);
+  const I = { st: ix("Site Status Description"), y: ix("Geocoding Artifact Address Primary Y Coordinate"), x: ix("Geocoding Artifact Address Primary X Coordinate"),
+    name: ix("Site Name"), addr: ix("Site Address"), city: ix("Site City"), stt: ix("Site State Abbreviation"), zip: ix("Site Postal Code"), tel: ix("Site Telephone Number"), web: ix("Site Web Address") };
+  const found: [number, string[]][] = [];
+  for (const row of rows.slice(1)) {
+    if ((row[I.st] || "").trim() !== "Active") continue;
+    const lat = parseFloat(row[I.y]), lon = parseFloat(row[I.x]);
+    if (!isFinite(lat) || !isFinite(lon)) continue;
+    const d = miles(p.lat, p.lon, lat, lon);
+    if (d <= mi) found.push([d, row]);
+  }
+  found.sort((a, b) => a[0] - b[0]);
+  const title = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  const out: Listing[] = [];
+  for (const [, row] of found.slice(0, limit)) {
+    const ph = digits(row[I.tel]);
+    if (ph.length !== 10) continue;
+    out.push(base({
+      name: title((row[I.name] || "").trim()), phone: ph,
+      address: [title(row[I.addr] || ""), title(row[I.city] || ""), row[I.stt], (row[I.zip] || "").slice(0, 5)].filter(Boolean).join(", "),
+      website: row[I.web] || undefined,
+      description: "Federally funded health center. Primary care. Many offer counseling: ask when you call.",
+      cost: "Sliding fee scale based on income (required for federally funded health centers)",
+      tags: ["health-center", "sliding-scale"],
+    }, "hrsa", { sourceNote: "HRSA health center site list" }));
+  }
+  return out;
+}
+
+function parseCsv(t: string): string[][] {
+  const out: string[][] = []; let row: string[] = [], f = "", q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n") { row.push(f); out.push(row); row = []; f = ""; }
+    else if (c !== "\r") f += c;
+  }
+  if (f || row.length) { row.push(f); out.push(row); }
+  return out;
+}
+
+// ---- Web search + Gemini (slow part, runs in the background) ----
+// Referral and lead-generation sites: they often sell patient referrals to paid rehabs.
+const BLOCK_HOSTS = /facebook|yelp|reddit|youtube|psychologytoday|rehab|treatment(center|division|finder|\.com|\.org)|addiction(center|treat|help|resource)|recovery(\.org|\.com)|mentalhealthclinics|therapyden|goodtherapy|healthgrades|findatreatment|drugabuse\.com|americanaddictioncenters/i;
+const TOPICS = [
+  "mental health crisis counseling walk-in", "substance use treatment addiction recovery", "peer support warmline helpline",
+  "homeless shelter housing assistance", "domestic violence sexual assault help", "youth teen crisis runaway services",
+];
+const SYSTEM = `You read ONE web page and list the mental-health, substance-use or crisis support services it describes for the given area.
+Rules: Use only what the page says. Never guess. Each service needs a phone number copied from the page, and a short exact quote from the page that holds that phone number.
+"hours" means when that PHONE can be reached, only if the page says so, else empty. Cost/eligibility/languages only if the page says so.
+Skip services that are far away from the area, dental, or not about support. Return JSON: {"services":[{"name","phone","description","hours","cost","eligibility","address","quote","category"}]}
+category is one of: "Tonight" (24/7 crisis, shelter now), "This week" (counseling, treatment, intake), "This month" (long-term, housing programs).`;
+
+export async function geminiExtract(env: Env, pageText: string, where: string): Promise<any[]> {
+  const h: Record<string, string> = { "Content-Type": "application/json" };
+  if (env.GEMINI) h.Authorization = "Bearer " + env.GEMINI;
+  for (let a = 0; a < 3; a++) {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+      method: "POST", headers: h,
+      body: JSON.stringify({ model: env.model || "gemini-3.1-flash-lite", response_format: { type: "json_object" },
+        messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `Area: ${where}\n\nPAGE TEXT:\n${pageText.slice(0, 14000)}` }] }),
+    });
+    if (r.status === 429 || r.status === 503) { await new Promise((s) => setTimeout(s, 1500 * (a + 1))); continue; }
+    if (!r.ok) throw new Error("gemini " + r.status);
+    const j = await r.json();
+    try { return JSON.parse(j.choices[0].message.content).services || []; } catch { return []; }
+  }
+  return [];
+}
+
+// Keep a service only if its phone and its quote are really on the page.
+export function checkService(s: any, pageText: string): boolean {
+  const ph = digits(s?.phone);
+  if (ph.length !== 10 || !s?.name || !s?.quote) return false;
+  const page = norm(pageText);
+  if (!page.includes(norm(String(s.quote)))) return false;
+  if (!digits(page).includes(ph)) return false;
+  if (!digits(String(s.quote)).includes(ph)) return false;
+  return true;
+}
+
+export type Stats = { searches: number; failed: number };
+export async function webSearch(env: Env, p: Place, stats: Stats = { searches: 0, failed: 0 }): Promise<Listing[]> {
+  const where = p.name;
+  const urls = new Map<string, string>();
+  for (const t of TOPICS) {
+    stats.searches++;
+    try {
+      const h: Record<string, string> = {};
+      if (env.BRAVE) h["X-Subscription-Token"] = env.BRAVE;
+      const d = await getJson(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(t + " " + where)}&count=6`, { headers: h });
+      for (const r of d?.web?.results || []) {
+        if (!/\.(pdf|jpg|png)$/i.test(r.url) && !BLOCK_HOSTS.test(r.url)) urls.set(r.url, r.title || "");
+      }
+    } catch { stats.failed++; /* Brave refused or is out of credit */ }
+    await new Promise((s) => setTimeout(s, 700));
+  }
+  const list = [...urls.keys()].slice(0, 24);
+  const found = new Map<string, Listing>();
+  for (let i = 0; i < list.length; i += 6) {
+    const batch = list.slice(i, i + 6);
+    let pages: any[] = [];
+    try {
+      const h: Record<string, string> = { "Content-Type": "application/json" };
+      if (env.TAVILY) h.Authorization = "Bearer " + env.TAVILY;
+      const d = await getJson("https://api.tavily.com/extract", { method: "POST", headers: h, body: JSON.stringify({ urls: batch }) }, 40000);
+      pages = d?.results || [];
+    } catch { continue; }
+    await Promise.all(pages.map(async (pg) => {
+      try {
+        const text: string = pg.raw_content || "";
+        if (text.length < 200) return;
+        for (const s of await geminiExtract(env, text, where)) {
+          if (!checkService(s, text)) continue;
+          const d = digits(s.phone);
+          if (found.has(d)) continue;
+          if (/^(800|833|844|855|866|877|888)/.test(d)) continue; // toll-free numbers on web pages are mostly referral lines
+          let cat = ["Tonight", "This week", "This month"].includes(s.category) ? s.category : "This week";
+          if (cat === "Tonight" && !/24\s*\/\s*7|24 hours|around the clock/i.test(String(s.hours || ""))) cat = "This week";
+          found.set(d, base({
+            name: String(s.name).slice(0, 120), phone: d, description: String(s.description || "").slice(0, 400),
+            address: s.address ? String(s.address).slice(0, 160) : undefined, hours: s.hours ? String(s.hours).slice(0, 120) : undefined,
+            cost: s.cost ? String(s.cost).slice(0, 120) : undefined, eligibility: s.eligibility ? String(s.eligibility).slice(0, 160) : undefined,
+            website: pg.url, category: cat, urgency: cat === "Tonight" ? "tonight" : cat === "This week" ? "this-week" : "this-month",
+          }, "web", { sourceNote: "Found on the web: " + pg.url }));
+        }
+      } catch { /* one bad page is fine */ }
+    }));
+  }
+  return [...found.values()];
+}
+
+// Merge by phone number: the government record wins for the address, the web record adds hours and details.
+export function mergeByPhone(lists: Listing[][]): Listing[] {
+  const by = new Map<string, Listing>();
+  for (const l of lists.flat()) {
+    const d = digits(l.phone), cur = by.get(d);
+    if (!cur) { by.set(d, { ...l }); continue; }
+    for (const [k, v] of Object.entries(l)) if (v && !cur[k] && k !== "id") cur[k] = v;
+    cur.source = "multiple";
+    if (l.category === "Tonight" || (l.category === "This week" && cur.category === "This month")) { cur.category = l.category; cur.urgency = l.urgency; }
+  }
+  return [...by.values()];
+}

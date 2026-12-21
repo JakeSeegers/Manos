@@ -1224,6 +1224,60 @@
   };
   function appBaseUrl() { return location.href.split('#')[0].replace(/index\.html$/, ''); }
 
+  /* ---------------- live lookup for ZIPs with no hand-made list ---------------- */
+  const LIVE_URL = 'https://kcsjdgpatoiprgvthdlc.supabase.co/functions/v1/manos-lookup';
+  const LIVE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtjc2pkZ3BhdG9pcHJndnRoZGxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzMjYzNzYsImV4cCI6MjA5NTkwMjM3Nn0.1PhXbGVqftqZrJyuThq5ZlpQcKDwVUvRUJKG3W61ig4';
+  const LIVE_NOTICE = 'Not confirmed by a person. This list was found automatically from public sources. Call to check before you rely on it.';
+  let liveTimer = null;
+  async function callLive(zip) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 30000);
+    try {
+      const r = await fetch(LIVE_URL, { method: 'POST', signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json', apikey: LIVE_KEY, Authorization: 'Bearer ' + LIVE_KEY },
+        body: JSON.stringify({ zip: zip }) });
+      if (!r.ok) return null;
+      return await r.json();
+    } catch (e) { return null; } finally { clearTimeout(t); }
+  }
+  function liveFile(d) {
+    const rank = { 'Tonight': 0, 'This week': 1, 'This month': 2 };
+    const items = (Array.isArray(d.listings) ? d.listings : []).map((x) => {
+      const o = Object.assign({}, x);
+      if (typeof o.website === 'string' && o.website && !/^https?:\/\//i.test(o.website)) o.website = 'https://' + o.website;
+      delete o.lastVerified; delete o.confirmedBy;
+      o.notes = [o.sourceNote, 'Not confirmed by a person. Call to check.'].filter(Boolean).join(' ');
+      return o;
+    }).sort((a, b) => (rank[a.category] ?? 3) - (rank[b.category] ?? 3));
+    return { area: d.area || 'Your area', updated: new Date().toISOString().slice(0, 10),
+      sourceNote: 'Found automatically from SAMHSA, HRSA and web pages. Not confirmed by a person.',
+      categoryOrder: ['Tonight', 'This week', 'This month'],
+      resources: NATIONAL_FILE.resources.concat(items) };
+  }
+  async function liveLookup(zip) {
+    const d = await callLive(zip);
+    if (!d || (d.status !== 'ready' && d.status !== 'pending') || !Array.isArray(d.listings)) return null;
+    const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
+    if (!res.ok) return null;
+    pendingNotice = [LIVE_NOTICE + (d.status === 'pending' ? ' We are still searching. More may be added in a few minutes.' : '')];
+    if (d.status === 'pending') pollLive(zip);
+    return { ok: true, region: d.area, live: true };
+  }
+  function pollLive(zip) {
+    clearInterval(liveTimer);
+    let n = 0;
+    liveTimer = setInterval(async () => {
+      if (++n > 30) { clearInterval(liveTimer); return; }
+      const d = await callLive(zip);
+      if (!d || d.status === 'error') { clearInterval(liveTimer); return; }
+      if (d.status === 'ready') {
+        clearInterval(liveTimer);
+        const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
+        if (res.ok) { pendingNotice = [LIVE_NOTICE]; toast('More results were added to your list.'); if (/^#\/(browse)?$|^$/.test(location.hash)) route(); }
+      }
+    }, 10000);
+  }
+
   async function loadRegionForZip(zip) {
     if (!/^\d{5}$/.test(zip)) return { ok: false, msg: 'Enter a 5-digit ZIP code.' };
     let index;
@@ -1243,6 +1297,8 @@
       }));
     }
     if (!hit || typeof hit.file !== 'string' || !/^regions\/[A-Za-z0-9._-]+\.json$/.test(hit.file)) {
+      const live = await liveLookup(zip);
+      if (live) return live;
       const res = await importResourceText(JSON.stringify(NATIONAL_FILE), 'national');
       if (res.ok) pendingNotice = ['There is no local list for ' + zip + ' yet. These are the national lines. Call 211 for local help.'];
       return res.ok ? { ok: true, national: true } : { ok: false, msg: 'Something went wrong. Try again.' };
@@ -1546,6 +1602,112 @@
         location.hash = '#/';
     }
   }
+
+
+  /* ---------------- national help (hard coded, always available) ---------------- */
+  const NATIONAL_HELP = [
+    { title: 'Crisis lines', items: [
+      { name: '988 Suicide & Crisis Lifeline',
+        lines: [
+          { t: 'Call 988', href: 'tel:988' }, { t: 'Text 988', href: 'sms:988' },
+          { t: 'Chat: 988lifeline.org', href: 'https://988lifeline.org', ext: true }
+        ],
+        text: [
+          'TTY users: use your preferred relay service, or dial 711 then 988.',
+          'This is a crisis line that can help with many issues, not just suicide. Anyone who feels sad, hopeless or suicidal can call. So can family and friends who are worried about someone, and anyone who wants a referral for mental health treatment. A trained professional nearby talks with the caller about what they are feeling or their worry about someone else. The call is toll free, 24 hours a day, 7 days a week.'
+        ],
+        links: [
+          { t: '988 frequently asked questions', href: 'https://www.samhsa.gov/findhelp/988/faqs' },
+          { t: '988 fact sheet (PDF)', href: 'https://www.samhsa.gov/sites/default/files/988-factsheet.pdf' }
+        ] },
+      { name: 'Lifeline Crisis Chat',
+        lines: [{ t: 'crisischat.org', href: 'https://www.crisischat.org', ext: true }],
+        text: ['Chat online with crisis centers around the United States.'] },
+      { name: 'The Trevor Project',
+        lines: [{ t: 'Call 866-488-7386', href: 'tel:+18664887386' }, { t: 'Text START to 678678', href: 'sms:678678?body=START' },
+                { t: 'thetrevorproject.org', href: 'https://www.thetrevorproject.org', ext: true }],
+        text: ['Trained counselors are available 24/7 for people under 25 who are in crisis, feeling suicidal, or need a safe place to talk without judgment. They focus on supporting the LGBTQIA+ community.'] }
+    ] },
+    { title: 'Violence and abuse', items: [
+      { name: 'Rape, Abuse & Incest National Network (RAINN)', lines: [{ t: 'Call 800-656-4673', href: 'tel:+18006564673' }] },
+      { name: 'National Domestic Violence Hotline', lines: [{ t: 'Call 800-799-7233', href: 'tel:+18007997233' }, { t: 'TTY: 800-787-3224', href: 'tel:+18007873224' }] }
+    ] },
+    { title: 'More support', items: [
+      { name: 'Safe Call Now', lines: [{ t: 'Call 1-206-459-3020', href: 'tel:+12064593020' }, { t: 'safecallnowusa.org', href: 'https://www.safecallnowusa.org/', ext: true }] },
+      { name: 'Redline Rescue', lines: [{ t: 'redlinerescue.org', href: 'https://redlinerescue.org/', ext: true }] },
+      { name: 'Axon Aid: Family First Initiative', lines: [{ t: 'axon.com/aid/family-first', href: 'https://www.axon.com/aid/family-first', ext: true }] }
+    ] },
+    { title: 'Find help and information', items: [
+      { name: 'SAMHSA: find help', lines: [{ t: 'samhsa.gov/find-help', href: 'https://www.samhsa.gov/find-help', ext: true }],
+        text: ['Search for mental health services and treatment centers by location, whether they serve youth, payment options (private insurance, cash or other), languages spoken and more.'] },
+      { name: 'Child Welfare Information Gateway: mandatory reporters of child abuse and neglect',
+        lines: [{ t: 'Summary of state laws', href: 'https://www.childwelfare.gov/systemwide/laws_policies/state/index.cfm', ext: true }],
+        text: ['This summary also tells you whether you are required by law to report, with the specific law for each state.'] }
+    ] },
+    { title: 'Stress and wellbeing (not for a crisis)', items: [
+      { name: 'Stress management (UCF RESTORES)', lines: [{ t: 'ucfrestores.com/resources/stress-management', href: 'https://ucfrestores.com/resources/stress-management/', ext: true }] },
+      { name: 'Positive Intelligence', lines: [{ t: 'positiveintelligence.com', href: 'https://www.positiveintelligence.com', ext: true }] }
+    ] }
+  ];
+  function helpLink(l) {
+    const ext = l.ext || /^https?:/.test(l.href);
+    return '<a class="help-link' + (/^(tel|sms):/.test(l.href) ? ' help-call' : '') + '" href="' + esc(l.href) + '"' +
+      (ext ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + esc(l.t) + '</a>';
+  }
+  function helpDrawerHtml() {
+    return '<div class="help-backdrop" data-help-close></div>' +
+      '<div class="help-panel">' +
+      '<div class="help-head"><h2 id="help-title">National help</h2>' +
+      '<button type="button" class="icon-btn" id="help-close" data-help-close aria-label="Close">' + I.x + '</button></div>' +
+      '<div class="help-body">' +
+      '<div class="crisis-bar" role="note"><strong>In an emergency, call 911.</strong> If you or someone near you is in danger right now, do not wait.</div>' +
+      NATIONAL_HELP.map((sec) =>
+        '<section class="help-sec"><h3>' + esc(sec.title) + '</h3>' +
+        sec.items.map((it) =>
+          '<div class="help-item"><h4>' + esc(it.name) + '</h4>' +
+          '<p class="help-lines">' + (it.lines || []).map(helpLink).join('') + '</p>' +
+          (it.text || []).map((t) => '<p>' + esc(t) + '</p>').join('') +
+          ((it.links || []).length ? '<p class="help-more">' + it.links.map(helpLink).join('') + '</p>' : '') +
+          '</div>'
+        ).join('') + '</section>'
+      ).join('') +
+      '<p class="help-foot">These national contacts are written into the app and do not change with your ZIP code. Phone numbers and websites can change, so call or check the site to confirm.</p>' +
+      '</div></div>';
+  }
+  let helpReturnFocus = null;
+  function openHelp() {
+    const d = document.getElementById('help-drawer');
+    if (!d) return;
+    helpReturnFocus = document.activeElement;
+    d.innerHTML = helpDrawerHtml();
+    d.hidden = false;
+    document.body.classList.add('help-open');
+    const c = document.getElementById('help-close');
+    if (c) c.focus();
+  }
+  function closeHelp() {
+    const d = document.getElementById('help-drawer');
+    if (!d || d.hidden) return;
+    d.hidden = true; d.innerHTML = '';
+    document.body.classList.remove('help-open');
+    if (helpReturnFocus && helpReturnFocus.focus) helpReturnFocus.focus();
+  }
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('#help-btn')) { openHelp(); return; }
+    if (e.target.closest && e.target.closest('[data-help-close]')) closeHelp();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeHelp();
+    if (e.key === 'Tab') {
+      const d = document.getElementById('help-drawer');
+      if (!d || d.hidden) return;
+      const f = Array.from(d.querySelectorAll('a[href], button')).filter((x) => x.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
 
   window.addEventListener('hashchange', route);
   window.addEventListener('beforeinstallprompt', (e) => {
