@@ -715,3 +715,37 @@ a { color: inherit; }
   .print-doc .print-card dd { margin: 0; }
   .print-doc .print-foot { margin-top: 24px; padding-top: 8px; border-top: 1px solid #999; font-size: 8.5pt; color: #555; }
 }
+
+
+/* ---- crisis bar, freshness badge ---- */
+.crisis-bar {
+  background: var(--color-danger-soft);
+  color: var(--color-text);
+  border: 1px solid var(--color-danger);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  margin: 0 0 1rem;
+  font-size: var(--text-sm, 0.9rem);
+  line-height: 1.5;
+}
+.crisis-bar a { color: var(--color-danger); font-weight: 700; text-decoration: underline; }
+.crisis-bar span { display: block; color: var(--color-text-muted); margin-top: 0.25rem; }
+.fresh { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: var(--color-text-muted); }
+.fresh svg { width: 14px; height: 14px; flex-shrink: 0; }
+.fresh.stale, .fresh.unverified { color: var(--color-warn); font-weight: 600; }
+.card-fresh { margin-top: 0.4rem; }
+@media print { .crisis-bar { border-color: #000; background: none; } }
+
+/* ---- risk notice popup ---- */
+.ack-dialog { max-height: 90vh; overflow-y: auto; }
+.ack-dialog .crisis-bar { margin: 0.75rem 0; }
+.ack-list { margin: 0.75rem 0; padding-left: 1.25rem; display: grid; gap: 0.5rem; line-height: 1.5; }
+.ack-check { display: flex; gap: 0.75rem; align-items: flex-start; margin: 1rem 0; cursor: pointer; line-height: 1.4; }
+.ack-check input { width: 24px; height: 24px; flex-shrink: 0; margin-top: 2px; accent-color: var(--color-primary); }
+
+/* ---- ZIP form ---- */
+.zip-form { display: grid; gap: 0.5rem; margin: 1rem 0; }
+.zip-row { display: flex; gap: 0.5rem; }
+.zip-row .text-input { flex: 1; font-size: 1.1rem; letter-spacing: 0.08em; }
+.zip-row .btn { flex-shrink: 0; }
+.page-sub a { color: var(--color-primary); font-weight: 600; }

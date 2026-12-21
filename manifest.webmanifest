@@ -1,7 +1,7 @@
 {
   "name": "Resource Handoff",
   "short_name": "Handoff",
-  "description": "A private, offline-first tool for mobile crisis workers to assemble and share local resource packages.",
+  "description": "A private, offline-first tool to build and share local mental health and crisis resource lists.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

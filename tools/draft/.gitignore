@@ -1,0 +1,3 @@
+tools/draft/out/
+tools/draft/*.json
+__pycache__/

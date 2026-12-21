@@ -1,0 +1,822 @@
+{
+  "area": "Washtenaw County, Michigan",
+  "updated": "2026-12-21",
+  "sourceNote": "Phone numbers and details were checked against official web pages on 2026-12-21 (county, state, and each provider's own site). No one has called these numbers. Winter warming sites change: check the county page.",
+  "zips": [
+    "48103",
+    "48104",
+    "48105",
+    "48106",
+    "48107",
+    "48108",
+    "48109",
+    "48113",
+    "48115",
+    "48118",
+    "48130",
+    "48158",
+    "48160",
+    "48175",
+    "48176",
+    "48189",
+    "48190",
+    "48191",
+    "48197",
+    "48198"
+  ],
+  "center": {
+    "lat": 42.2808,
+    "lon": -83.743
+  },
+  "categoryOrder": [
+    "Tonight",
+    "This week",
+    "This month"
+  ],
+  "resources": [
+    {
+      "id": "national-988",
+      "name": "988 Suicide & Crisis Lifeline",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "lastVerified": "2026-12-21",
+      "description": "Call or text 988 for suicide, mental health or substance use crisis. You can also chat online. Free and private.",
+      "phone": "988",
+      "hours": "24/7",
+      "cost": "Free",
+      "intake": "Call or text 988. A trained counselor answers.",
+      "website": "https://988lifeline.org",
+      "tags": [
+        "24-7",
+        "crisis",
+        "national"
+      ],
+      "sources": [
+        {
+          "url": "https://fcc.gov/consumers/guides/988-suicide-crisis-lifeline",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://988lifeline.org/get-help/",
+          "checked": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "id": "national-crisis-text-line",
+      "name": "Crisis Text Line",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "lastVerified": "2026-12-21",
+      "description": "Text HOME to 741741 to chat with a trained crisis counselor. Free and private.",
+      "phone": "Text HOME to 741741",
+      "hours": "24/7",
+      "cost": "Free",
+      "website": "https://www.crisistextline.org",
+      "notes": "Some prepaid phone plans block short codes. If the text fails, use the website chat.",
+      "tags": [
+        "24-7",
+        "crisis",
+        "national",
+        "text"
+      ],
+      "sources": [
+        {
+          "url": "https://www.crisistextline.org/text-us/",
+          "checked": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "id": "washtenaw-access-helpline",
+      "name": "Washtenaw County 24/7 ACCESS Helpline (crisis and mobile crisis)",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "lastVerified": "2026-12-21",
+      "description": "Call for a mental health or substance use crisis or question. Services include a mobile crisis team, suicide risk assessments, and crisis residential care for those who qualify.",
+      "phone": "(734) 544-3050",
+      "hours": "24/7",
+      "eligibility": "Anyone in Washtenaw County",
+      "intake": "Call any time. Crisis services are for urgent needs that could cause harm within 48 hours. Phone translation is available for Spanish and other languages.",
+      "website": "https://www.washtenaw.org/2936/Need-Crisis-Support",
+      "languages": [
+        "English",
+        "Other languages by phone translation",
+        "Spanish",
+        "Spanish and other languages (phone trans"
+      ],
+      "tags": [
+        "24-7",
+        "crisis",
+        "crisis-line",
+        "mobile-crisis",
+        "spanish",
+        "substance-use",
+        "suicidal-thoughts"
+      ],
+      "sources": [
+        {
+          "url": "https://www.washtenaw.org/2936/Need-Crisis-Support",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.washtenaw.org/local-mental-health-resources",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.womenscentersemi.org/washtenaw-county-helpline",
+          "checked": "2026-12-21"
+        }
+      ],
+      "hoursData": [
+        {
+          "days": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun"
+          ],
+          "allDay": true
+        }
+      ],
+      "hoursFlags": [],
+      "fieldQuotes": {
+        "hours": "24/7 access to our mobile crisis team"
+      },
+      "tagQuotes": {
+        "crisis-line": "To report a crisis, call 734-544-3050",
+        "mobile-crisis": "24/7 access to our mobile crisis team",
+        "24-7": "24/7 access to our mobile crisis team",
+        "suicidal-thoughts": "24/7 assessments, including suicide risk assessments, for those in crisis",
+        "substance-use": "For mental health, substance use questions, or crisis support, call the Washtenaw 24/7 ACCESS Helpline",
+        "spanish": "Phone translation available for Spanish or other languages."
+      },
+      "tier": "core"
+    },
+    {
+      "id": "delonis-center",
+      "name": "Delonis Center: overnight shelter and daytime warming",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "lastVerified": "2026-12-21",
+      "description": "Overnight shelter for adults experiencing homelessness, and a daytime warming center. Guests get a safe place to sleep, meals, medical care and help with housing.",
+      "phone": "(734) 662-2829",
+      "address": "312 W Huron St, Ann Arbor, MI 48103",
+      "hours": "Daytime warming daily 8:30am-5pm. Overnight shelter from 7pm nightly.",
+      "eligibility": "Adults. Families call Alpha House.",
+      "intake": "Daytime: call the Housing Access line at (734) 961-1999 for a shelter referral. After 5pm or on weekends: come to the Delonis Center or call. Arrive by 8:30pm so staff can arrange a bed, or offsite transport if needed.",
+      "notes": "Winter season runs Nov 9, 2026 to Apr 12, 2027. Dates and sites can change.",
+      "website": "https://www.washtenawshelter.org/winter-programs",
+      "tags": [
+        "referral-needed",
+        "seasonal",
+        "shelter",
+        "unhoused",
+        "warming-center"
+      ],
+      "sources": [
+        {
+          "url": "https://www.washtenaw.org/2789/Winter-Warming-Centers",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.washtenawshelter.org/winter-programs",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.housingaccess.net/",
+          "checked": "2026-12-21"
+        }
+      ],
+      "hoursData": [
+        {
+          "days": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun"
+          ],
+          "open": "08:30",
+          "close": "17:00"
+        }
+      ],
+      "hoursFlags": [
+        "seasonal",
+        "varies"
+      ],
+      "fieldQuotes": {
+        "hours": "Mon - Sun, 8:30am - 5pm"
+      },
+      "tagQuotes": {
+        "shelter": "offers overnight shelter for those experiencing homelessness",
+        "warming-center": "Daytime Warming Centers",
+        "unhoused": "offers overnight shelter for those experiencing homelessness",
+        "referral-needed": "to obtain a referral for shelter"
+      },
+      "tier": "core"
+    },
+    {
+      "id": "second-baptist-overnight",
+      "name": "Second Baptist Church: weekend overnight warming shelter",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "lastVerified": "2026-12-21",
+      "description": "Overnight winter shelter on Saturday and Sunday nights.",
+      "phone": "(734) 883-3279",
+      "address": "301 S Hamilton St, Ypsilanti, MI 48197",
+      "hours": "Sat and Sun nights, 7pm-7am, through Mar 28, 2027",
+      "notes": "Listed on the county page. Call to confirm before you go.",
+      "website": "https://www.washtenaw.org/2789/Winter-Warming-Centers",
+      "tags": [
+        "seasonal",
+        "shelter",
+        "warming-center"
+      ],
+      "sources": [
+        {
+          "url": "https://www.washtenaw.org/2789/Winter-Warming-Centers",
+          "checked": "2026-12-21"
+        }
+      ],
+      "hoursData": [
+        {
+          "days": [
+            "sat",
+            "sun"
+          ],
+          "open": "19:00",
+          "close": "07:00"
+        }
+      ],
+      "hoursFlags": [
+        "seasonal"
+      ],
+      "fieldQuotes": {
+        "hours": "Saturday and Sunday nights from 7pm to 7am"
+      },
+      "tagQuotes": {
+        "shelter": "offers overnight shelter during the winter season",
+        "warming-center": "Overnight Warming Centers"
+      },
+      "tier": "core"
+    },
+    {
+      "id": "daytime-warming-rotating",
+      "name": "Daytime warming centers (winter 2026-27)",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "lastVerified": "2026-12-21",
+      "description": "Free daytime warming sites at rotating locations. No sign-up needed. All Washtenaw County office building lobbies are also open as warming sites during business hours.",
+      "phone": "(734) 662-2829",
+      "hours": "Mon-Fri 9am-2pm at the rotating sites. See notes.",
+      "notes": "Rotating sites, Mon-Fri 9am-2pm: Friends Meeting, 1420 Hill St, Ann Arbor (Dec 21 to Jan 1). St Mary's Student Parish, 331 Thompson St, Ann Arbor (Jan 4 to 29). First Congregational Church, 608 E William, Ann Arbor (Feb 1 to 12). First United Methodist Church, 209 Washtenaw Rd, Ypsilanti (Feb 15 to Mar 12). First Baptist Church, 517 E Washington, Ann Arbor (Mar 15 to 26). Also open all season: Delonis Center, 312 W Huron St, Ann Arbor (daily 8:30am-5pm) and St. Luke's, 120 N Huron St, Ypsilanti (Mon-Thu 9am-3pm). Sites change. The phone number is the Delonis Center.",
+      "website": "https://www.washtenaw.org/2789/Winter-Warming-Centers",
+      "tags": [
+        "seasonal",
+        "walk-in",
+        "warming-center"
+      ],
+      "sources": [
+        {
+          "url": "https://www.washtenaw.org/2789/Winter-Warming-Centers",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.washtenawshelter.org/winter-programs",
+          "checked": "2026-12-21"
+        }
+      ],
+      "intake": "No sign-up needed.",
+      "fieldQuotes": {
+        "intake": "No pre-registration is necessary to use daytime warming centers.",
+        "hours": "Mon - Fri, 9am - 2pm"
+      },
+      "hoursData": [
+        {
+          "days": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ],
+          "open": "09:00",
+          "close": "14:00"
+        }
+      ],
+      "hoursFlags": [
+        "seasonal",
+        "varies"
+      ],
+      "tagQuotes": {
+        "warming-center": "Daytime Warming Centers",
+        "walk-in": "No pre-registration is necessary to use daytime warming centers."
+      },
+      "tier": "core"
+    },
+    {
+      "id": "hawc-housing-access",
+      "name": "Housing Access of Washtenaw County (HAWC)",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "lastVerified": "2026-12-21",
+      "description": "Call center for people who are homeless or in a housing crisis. Gives referrals to emergency shelter.",
+      "phone": "(734) 961-1999",
+      "hours": "Call during the day. After 5pm or on weekends, call the Delonis Center at (734) 662-2829.",
+      "website": "https://www.housingaccess.net/",
+      "tags": [
+        "housing",
+        "housing-help",
+        "shelter",
+        "unhoused"
+      ],
+      "sources": [
+        {
+          "url": "https://www.housingaccess.net/",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.washtenaw.org/2789/Winter-Warming-Centers",
+          "checked": "2026-12-21"
+        }
+      ],
+      "intake": "Call to get a referral to emergency shelter.",
+      "fieldQuotes": {
+        "intake": "Any individuals or families seeking emergency shelter please contact the HAWC Call Center at (734) 961-1999 to obtain a referral",
+        "eligibility": "Our SERVICE AREA is Washtenaw County.",
+        "hours": "Monday: 8:30am - 5:00pm Tuesday: 8:30am - 5:00pm Wednesday: 8:30am - 5:00pm Thursday: 8:30am - 5:00pm Friday: 8:30am - 5:00pm"
+      },
+      "eligibility": "Washtenaw County",
+      "hoursData": [
+        {
+          "days": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ],
+          "open": "08:30",
+          "close": "17:00"
+        }
+      ],
+      "hoursFlags": [],
+      "tagQuotes": {
+        "housing-help": "HAWC is Washtenaw County’s central intake for individuals and families who are homeless or at-risk of homelessness",
+        "unhoused": "central intake for individuals and families who are homeless or at-risk of homelessness",
+        "shelter": "single point of entry for all emergency shelters"
+      },
+      "tier": "core"
+    },
+    {
+      "id": "alpha-house-families",
+      "name": "Alpha House (families needing shelter)",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "lastVerified": "2026-12-21",
+      "description": "Emergency shelter support for families.",
+      "phone": "(734) 822-0220",
+      "eligibility": "Families",
+      "hours": "Families can call at any time, per the Shelter Association.",
+      "website": "https://www.washtenawshelter.org/winter-programs",
+      "tags": [
+        "families",
+        "shelter"
+      ],
+      "sources": [
+        {
+          "url": "https://www.washtenawshelter.org/winter-programs",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.housingaccess.net/",
+          "checked": "2026-12-21"
+        }
+      ],
+      "intake": "Families can call at any time.",
+      "fieldQuotes": {
+        "intake": "Families can contact Alpha House anytime."
+      },
+      "tagQuotes": {
+        "shelter": "Individuals and families seeking emergency shelter should contact Housing Access of Washtenaw County",
+        "families": "Families can contact Alpha House anytime."
+      },
+      "tier": "core"
+    },
+    {
+      "id": "ozone-house",
+      "name": "Ozone House (youth under 25)",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "lastVerified": "2026-12-21",
+      "description": "Free, private and voluntary help for homeless and runaway youth and high-risk youth, and their families. Crisis line, counseling, shelter and drop-in services.",
+      "phone": "(734) 662-2222",
+      "eligibility": "Youth and young adults under age 25, and their families",
+      "hours": "Main office Mon-Fri 9am-5pm (1600 N Huron River Dr, Ypsilanti). Drop-in center Tue and Thu 12pm-6pm (102 N Hamilton, Ypsilanti).",
+      "website": "https://ozonehouse.org/",
+      "tags": [
+        "crisis",
+        "free",
+        "shelter",
+        "unhoused",
+        "youth"
+      ],
+      "sources": [
+        {
+          "url": "https://www.washtenaw.org/2789/Winter-Warming-Centers",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.housingaccess.net/",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://ozonehouse.org/",
+          "checked": "2026-12-21"
+        }
+      ],
+      "cost": "Free",
+      "fieldQuotes": {
+        "cost": "provides free, confidential, and voluntary shelter and support services to homeless youth including runaways",
+        "hours": "Monday through Friday 9:00 am to 5:00 pm at 1600 N. Huron River Dr, Ypsilanti (Main Office)"
+      },
+      "hoursData": [
+        {
+          "days": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ],
+          "open": "09:00",
+          "close": "17:00"
+        }
+      ],
+      "hoursFlags": [],
+      "tagQuotes": {
+        "youth": "high-risk youth ages 10-24 and their families",
+        "shelter": "provides free, confidential, and voluntary shelter and support services to homeless youth including runaways",
+        "free": "provides free, confidential, and voluntary shelter and support services to homeless youth including runaways",
+        "unhoused": "homeless youth including runaways"
+      },
+      "tier": "core"
+    },
+    {
+      "id": "safehouse-center",
+      "name": "SafeHouse Center (domestic violence and sexual assault)",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "lastVerified": "2026-12-21",
+      "description": "Support for people affected by domestic violence, sexual assault, dating violence and stalking.",
+      "phone": "(734) 995-5444",
+      "hours": "24/7 helpline",
+      "eligibility": "Ages 14 and up, and their children",
+      "notes": "If you are in immediate danger, call 911. Spanish line: same number.",
+      "website": "https://safehousecenter.org/",
+      "languages": [
+        "English",
+        "Spanish"
+      ],
+      "tags": [
+        "24-7",
+        "crisis",
+        "crisis-line",
+        "domestic-violence",
+        "free",
+        "spanish",
+        "walk-in"
+      ],
+      "sources": [
+        {
+          "url": "https://safehousecenter.org/",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.washtenaw.org/local-mental-health-resources",
+          "checked": "2026-12-21"
+        }
+      ],
+      "cost": "Free",
+      "fieldQuotes": {
+        "cost": "All our services are free, confidential",
+        "hours": "24/7 HelpLine: 734-995-5444"
+      },
+      "hoursData": [
+        {
+          "days": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun"
+          ],
+          "allDay": true
+        }
+      ],
+      "hoursFlags": [],
+      "tagQuotes": {
+        "domestic-violence": "support survivors of Sexual Assault, survivors of Intimate Partner Violence, Dating Violence and Stalking",
+        "crisis-line": "24/7 HelpLine: 734-995-5444",
+        "24-7": "24/7 HelpLine: 734-995-5444",
+        "free": "All our services are free, confidential",
+        "spanish": "Linea de Apoyo de 24 horas",
+        "walk-in": "Our lobby is open for walk-in services"
+      },
+      "tier": "core"
+    },
+    {
+      "id": "fst5-first-responders",
+      "name": "Frontline Strong Together (FST5) crisis line for first responders",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "lastVerified": "2026-12-21",
+      "description": "A statewide 24/7 crisis line for first responders and their families.",
+      "phone": "(833) 347-8766",
+      "hours": "24/7",
+      "eligibility": "First responders and their families (Michigan)",
+      "website": "https://www.michigan.gov/mdhhs/keep-mi-healthy/mentalhealth/mi-behavioral-health-crisis-services",
+      "tags": [
+        "24-7",
+        "crisis",
+        "crisis-line",
+        "first-responders"
+      ],
+      "sources": [
+        {
+          "url": "https://www.michigan.gov/mdhhs/keep-mi-healthy/mentalhealth/mi-behavioral-health-crisis-services",
+          "checked": "2026-12-21"
+        }
+      ],
+      "hoursData": [
+        {
+          "days": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun"
+          ],
+          "allDay": true
+        }
+      ],
+      "hoursFlags": [],
+      "fieldQuotes": {
+        "hours": "24/7 Crisis Line"
+      },
+      "tagQuotes": {
+        "crisis-line": "24/7 Crisis Line",
+        "24-7": "24/7 Crisis Line",
+        "first-responders": "the health and resilience of first responders and their families"
+      },
+      "tier": "core"
+    },
+    {
+      "id": "michigan-peer-warmline",
+      "name": "Michigan Peer Warmline",
+      "category": "This week",
+      "urgency": "this-week",
+      "lastVerified": "2026-12-21",
+      "description": "A statewide line for people living with ongoing mental health or substance use conditions. You talk with a certified peer support specialist. It is not a crisis line.",
+      "phone": "(888) 733-7753",
+      "hours": "Every day, 10am-2am",
+      "cost": "Free",
+      "notes": "Also listed as 1-888-PEER-753. For a crisis, call or text 988.",
+      "website": "https://www.michigan.gov/mdhhs/keep-mi-healthy/mentalhealth/mi-behavioral-health-crisis-services",
+      "tags": [
+        "peer-support",
+        "substance-use",
+        "warm-line"
+      ],
+      "sources": [
+        {
+          "url": "https://www.michigan.gov/mdhhs/keep-mi-healthy/mentalhealth/mi-behavioral-health-crisis-services",
+          "checked": "2026-12-21"
+        }
+      ],
+      "eligibility": "People living with persistent mental health and/or substance use conditions",
+      "fieldQuotes": {
+        "eligibility": "statewide warmline for Michiganders living with persistent mental health and/or substance use conditions",
+        "hours": "7 Days a week | 10 a.m. – 2 a.m."
+      },
+      "hoursData": [
+        {
+          "days": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun"
+          ],
+          "open": "10:00",
+          "close": "02:00"
+        }
+      ],
+      "hoursFlags": [],
+      "tagQuotes": {
+        "peer-support": "connect individuals with certified peer support specialists",
+        "substance-use": "persistent mental health and/or substance use conditions"
+      },
+      "tier": "core"
+    },
+    {
+      "id": "dawn-farm",
+      "name": "Dawn Farm (substance use treatment)",
+      "category": "This week",
+      "urgency": "this-week",
+      "lastVerified": "2026-12-21",
+      "description": "Substance use disorder treatment: detox, outpatient, residential and transitional housing.",
+      "phone": "(734) 485-8725",
+      "altPhone": "(734) 669-8265",
+      "address": "6633 Stony Creek Rd, Ypsilanti, MI 48197",
+      "eligibility": "Ages 13 and up",
+      "notes": "The Dawn Farm site says to call for immediate help. Use the intake form on the website to ask about services.",
+      "website": "https://dawnfarm.org/",
+      "tags": [
+        "detox",
+        "residential-treatment",
+        "substance-treatment",
+        "substance-use",
+        "transitional-housing",
+        "treatment"
+      ],
+      "sources": [
+        {
+          "url": "https://www.dawnfarm.org/contact",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.washtenaw.org/local-mental-health-resources",
+          "checked": "2026-12-21"
+        }
+      ],
+      "intake": "Call for immediate help.",
+      "fieldQuotes": {
+        "intake": "If you need immediate help you are welcome to call us at (734)485-8725 or (734)669-8265."
+      },
+      "tagQuotes": {
+        "substance-treatment": "Substance use disorder treatment: detox, outpatient, residential, transitional housing",
+        "detox": "Substance use disorder treatment: detox, outpatient, residential, transitional housing",
+        "residential-treatment": "Substance use disorder treatment: detox, outpatient, residential, transitional housing",
+        "transitional-housing": "Substance use disorder treatment: detox, outpatient, residential, transitional housing",
+        "substance-use": "Substance use disorder treatment"
+      },
+      "tier": "core"
+    },
+    {
+      "id": "home-of-new-vision",
+      "name": "Home of New Vision (substance use treatment and recovery)",
+      "category": "This week",
+      "urgency": "this-week",
+      "description": "Substance use disorder treatment, recovery services and recovery housing. The county lists a 24/7 Engagement Center.",
+      "phone": "734-975-1602",
+      "address": "3115 Professional Drive, Ann Arbor, MI 48104",
+      "eligibility": "Ages 14 and up",
+      "notes": "The phone and address come from the SAMHSA treatment locator, not from the provider's own site. Call to ask about the 24/7 Engagement Center. Not yet verified.",
+      "website": "https://www.homeofnewvision.org",
+      "tags": [
+        "recovery",
+        "substance-treatment",
+        "substance-use",
+        "treatment"
+      ],
+      "sources": [
+        {
+          "url": "https://www.washtenaw.org/local-mental-health-resources",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://findtreatment.gov/locator",
+          "checked": "2026-12-21"
+        }
+      ],
+      "tagQuotes": {
+        "substance-treatment": "Substance use disorder treatment: 24/7 Engagement Center, recovery services, recovery housing",
+        "substance-use": "Substance use disorder treatment"
+      },
+      "tier": "core"
+    },
+    {
+      "id": "womens-center-counseling",
+      "name": "The Women's Center of Southeastern Michigan: counseling",
+      "category": "This month",
+      "urgency": "this-month",
+      "lastVerified": "2026-12-21",
+      "description": "Therapy on a sliding fee scale (Soundings) or with insurance (Room to Talk). Soundings therapists are supervised graduate students.",
+      "phone": "(734) 973-6779",
+      "hours": "Mon-Fri 9am-5pm",
+      "eligibility": "Ages 16 and up",
+      "cost": "Soundings: sliding fee based on your household income. Fees are usually about $10 a session, and range from $1 to $40.",
+      "insurance": "Room to Talk accepts Blue Cross Blue Shield, Blue Care Network, Michigan Health Plan, Blue Cross Complete and Medicare.",
+      "intake": "Call or fill in the online counseling request form. A care coordinator follows up in 2-3 business days.",
+      "website": "https://www.womenscentersemi.org/counseling",
+      "tags": [
+        "counseling",
+        "low-cost",
+        "sliding-scale",
+        "takes-insurance"
+      ],
+      "sources": [
+        {
+          "url": "https://www.womenscentersemi.org/counseling",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.womenscentersemi.org/soundings",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.womenscentersemi.org/contact",
+          "checked": "2026-12-21"
+        }
+      ],
+      "tagQuotes": {
+        "counseling": "The Women’s Center offers psychotherapy options",
+        "sliding-scale": "Each 50-minute session is based on a sliding-fee scale according to your household income.",
+        "takes-insurance": "accepts a variety of health insurances"
+      },
+      "tier": "core"
+    },
+    {
+      "id": "corner-health-center",
+      "name": "Corner Health Center (ages 12 to 25)",
+      "category": "This month",
+      "urgency": "this-month",
+      "lastVerified": "2026-12-21",
+      "description": "Counseling, psychiatry, stress management, LGBTQ+ support, bullying support and eating disorder care for young people and their children.",
+      "phone": "(734) 484-3600",
+      "eligibility": "Ages 12 to 25, and their children",
+      "intake": "Call to make an appointment. The website says self-scheduling is open.",
+      "website": "https://www.cornerhealth.org/",
+      "tags": [
+        "counseling",
+        "eating-disorder",
+        "lgbtq",
+        "other-languages",
+        "psychiatry",
+        "youth"
+      ],
+      "sources": [
+        {
+          "url": "https://www.cornerhealth.org/",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.washtenaw.org/local-mental-health-resources",
+          "checked": "2026-12-21"
+        }
+      ],
+      "languages": [
+        "Translators available"
+      ],
+      "tagQuotes": {
+        "counseling": "Counseling, psychiatry, stress management, LGBTQ+ support, bullying support, eating disorders",
+        "psychiatry": "Counseling, psychiatry, stress management, LGBTQ+ support, bullying support, eating disorders",
+        "lgbtq": "Counseling, psychiatry, stress management, LGBTQ+ support, bullying support, eating disorders",
+        "eating-disorder": "Counseling, psychiatry, stress management, LGBTQ+ support, bullying support, eating disorders",
+        "youth": "Ages Served 12 to 25 & their children",
+        "other-languages": "We Offer Translators!"
+      },
+      "tier": "core"
+    },
+    {
+      "id": "national-211",
+      "name": "211 (United Way)",
+      "category": "This month",
+      "urgency": "this-month",
+      "lastVerified": "2026-12-21",
+      "description": "Call 211 to find local help with food, housing, bills, health care and mental health. Available in most of the US.",
+      "phone": "211",
+      "hours": "24/7 in most areas",
+      "cost": "Free",
+      "notes": "211 cannot send emergency help. For an emergency, call 911.",
+      "website": "https://211.org",
+      "tags": [
+        "local-help",
+        "national"
+      ],
+      "sources": [
+        {
+          "url": "https://211.org/get-help-0",
+          "checked": "2026-12-21"
+        },
+        {
+          "url": "https://www.fcc.gov/consumers/guides/dial-211-essential-community-services",
+          "checked": "2026-12-21"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,355 @@
+{
+  "version": 1,
+  "note": "Edit this list. The draft tool may only use these ids. A tag needs a quote from the source page that supports it. Keep 'warming-center', 'cooling-center' and '24-7' as they are: the app uses them. Tier: 'core' = mental health and substance use help (the focus). 'support' = other needs that often come with a crisis. Support tags are allowed, but a listing with only support tags is sorted below core listings in its group.",
+  "groups": [
+    {
+      "id": "service",
+      "label": "What kind of help",
+      "tags": [
+        {
+          "id": "crisis-line",
+          "label": "Crisis line",
+          "help": "Phone, text or chat support for someone in crisis",
+          "tier": "core"
+        },
+        {
+          "id": "mobile-crisis",
+          "label": "Mobile crisis team",
+          "help": "A team that comes to the person",
+          "tier": "core"
+        },
+        {
+          "id": "emergency-room",
+          "label": "Emergency room or crisis center",
+          "help": "Walk-in emergency or psychiatric emergency care",
+          "tier": "core"
+        },
+        {
+          "id": "peer-support",
+          "label": "Peer support / warmline",
+          "help": "Non-emergency talk with someone with lived experience",
+          "tier": "core"
+        },
+        {
+          "id": "counseling",
+          "label": "Counseling / therapy",
+          "help": "Talk therapy with a counselor or therapist",
+          "tier": "core"
+        },
+        {
+          "id": "psychiatry",
+          "label": "Psychiatry / medication",
+          "help": "Prescribing and medication care",
+          "tier": "core"
+        },
+        {
+          "id": "substance-treatment",
+          "label": "Substance use treatment",
+          "help": "Detox, outpatient, residential or medication treatment",
+          "tier": "core"
+        },
+        {
+          "id": "support-group",
+          "label": "Support group",
+          "help": "Group meetings, for example NAMI or recovery groups",
+          "tier": "core"
+        },
+        {
+          "id": "case-management",
+          "label": "Case management",
+          "help": "Help to arrange care, benefits and housing",
+          "tier": "core"
+        },
+        {
+          "id": "primary-care",
+          "label": "Health center / primary care",
+          "help": "Low-cost general care, may include behavioral health",
+          "tier": "support"
+        },
+        {
+          "id": "shelter",
+          "label": "Shelter",
+          "help": "A place to sleep tonight",
+          "tier": "core"
+        },
+        {
+          "id": "warming-center",
+          "label": "Warming center",
+          "help": "A place to get out of the cold. The app moves these up in cold weather",
+          "tier": "core"
+        },
+        {
+          "id": "cooling-center",
+          "label": "Cooling center",
+          "help": "A place to get out of the heat. The app moves these up in hot weather",
+          "tier": "core"
+        },
+        {
+          "id": "food",
+          "label": "Food",
+          "help": "Meals or a food pantry",
+          "tier": "support"
+        },
+        {
+          "id": "domestic-violence",
+          "label": "Domestic or sexual violence help",
+          "help": "Shelter, advocacy or hotline for survivors",
+          "tier": "support"
+        },
+        {
+          "id": "detox",
+          "label": "Detox",
+          "help": "Medically supervised withdrawal",
+          "tier": "core"
+        },
+        {
+          "id": "residential-treatment",
+          "label": "Residential treatment / rehab",
+          "help": "Live-in treatment program",
+          "tier": "core"
+        },
+        {
+          "id": "inpatient-psychiatric",
+          "label": "Inpatient psychiatric unit",
+          "help": "Hospital stay for psychiatric care, including involuntary exam facilities",
+          "tier": "core"
+        },
+        {
+          "id": "transitional-housing",
+          "label": "Transitional housing",
+          "help": "Longer stay than a shelter, often with a program",
+          "tier": "support"
+        },
+        {
+          "id": "housing-help",
+          "label": "Housing help",
+          "help": "Help to find or keep housing",
+          "tier": "support"
+        },
+        {
+          "id": "employment",
+          "label": "Job and career help",
+          "help": "",
+          "tier": "support"
+        },
+        {
+          "id": "family-support",
+          "label": "Parent and family support",
+          "help": "Home visiting, parenting and child programs",
+          "tier": "support"
+        },
+        {
+          "id": "pregnancy-support",
+          "label": "Pregnancy and new-parent support",
+          "help": "Check what each program offers before you share it",
+          "tier": "support"
+        },
+        {
+          "id": "financial-help",
+          "label": "Money and benefits help",
+          "help": "",
+          "tier": "support"
+        }
+      ]
+    },
+    {
+      "id": "situation",
+      "label": "Who it is for (situation)",
+      "tags": [
+        {
+          "id": "suicidal-thoughts",
+          "label": "Suicidal thoughts or self-harm",
+          "help": ""
+        },
+        {
+          "id": "panic-anxiety",
+          "label": "Panic or anxiety",
+          "help": ""
+        },
+        {
+          "id": "depression",
+          "label": "Depression",
+          "help": ""
+        },
+        {
+          "id": "substance-use",
+          "label": "Substance use or overdose",
+          "help": ""
+        },
+        {
+          "id": "psychosis",
+          "label": "Psychosis or severe symptoms",
+          "help": ""
+        },
+        {
+          "id": "trauma",
+          "label": "Trauma or abuse",
+          "help": ""
+        },
+        {
+          "id": "eating-disorder",
+          "label": "Eating disorder",
+          "help": ""
+        },
+        {
+          "id": "grief",
+          "label": "Grief or loss",
+          "help": ""
+        },
+        {
+          "id": "first-responders",
+          "label": "First responders",
+          "help": ""
+        }
+      ]
+    },
+    {
+      "id": "access",
+      "label": "How to get it",
+      "tags": [
+        {
+          "id": "free",
+          "label": "Free",
+          "help": "The page says no cost"
+        },
+        {
+          "id": "sliding-scale",
+          "label": "Sliding fee scale",
+          "help": "Fee based on income"
+        },
+        {
+          "id": "takes-medicaid",
+          "label": "Takes Medicaid",
+          "help": ""
+        },
+        {
+          "id": "takes-insurance",
+          "label": "Takes private insurance",
+          "help": ""
+        },
+        {
+          "id": "no-id-needed",
+          "label": "No ID needed",
+          "help": ""
+        },
+        {
+          "id": "walk-in",
+          "label": "Walk-in, no appointment",
+          "help": ""
+        },
+        {
+          "id": "call-first",
+          "label": "Call first",
+          "help": ""
+        },
+        {
+          "id": "referral-needed",
+          "label": "Referral needed",
+          "help": ""
+        },
+        {
+          "id": "waitlist",
+          "label": "Waitlist",
+          "help": ""
+        },
+        {
+          "id": "24-7",
+          "label": "Open 24/7",
+          "help": ""
+        },
+        {
+          "id": "text-line",
+          "label": "Text or chat available",
+          "help": ""
+        },
+        {
+          "id": "telehealth",
+          "label": "Video or phone visits",
+          "help": ""
+        },
+        {
+          "id": "mobile",
+          "label": "Comes to you",
+          "help": ""
+        }
+      ]
+    },
+    {
+      "id": "population",
+      "label": "Who it serves",
+      "tags": [
+        {
+          "id": "youth",
+          "label": "Children and teens",
+          "help": ""
+        },
+        {
+          "id": "young-adults",
+          "label": "Young adults",
+          "help": ""
+        },
+        {
+          "id": "adults",
+          "label": "Adults",
+          "help": ""
+        },
+        {
+          "id": "older-adults",
+          "label": "Older adults",
+          "help": ""
+        },
+        {
+          "id": "veterans",
+          "label": "Veterans",
+          "help": ""
+        },
+        {
+          "id": "lgbtq",
+          "label": "LGBTQ+",
+          "help": ""
+        },
+        {
+          "id": "women",
+          "label": "Women",
+          "help": ""
+        },
+        {
+          "id": "unhoused",
+          "label": "People without housing",
+          "help": ""
+        },
+        {
+          "id": "deaf-hard-of-hearing",
+          "label": "Deaf or hard of hearing",
+          "help": ""
+        },
+        {
+          "id": "families",
+          "label": "Families and parents",
+          "help": ""
+        }
+      ]
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "tags": [
+        {
+          "id": "spanish",
+          "label": "Spanish",
+          "help": ""
+        },
+        {
+          "id": "other-languages",
+          "label": "Other languages or interpreters",
+          "help": ""
+        },
+        {
+          "id": "asl",
+          "label": "Sign language",
+          "help": ""
+        }
+      ]
+    }
+  ]
+}

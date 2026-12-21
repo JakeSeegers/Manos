@@ -1,0 +1,91 @@
+{
+  "area": "Sample County (demo)",
+  "updated": "2026-12-21",
+  "sourceNote": "Demo data with fictional entries. Enter ZIP 00000 to see it. Replace it with a real, reviewed region file.",
+  "zips": [
+    "00000"
+  ],
+  "center": {
+    "lat": 39.5,
+    "lon": -98.35
+  },
+  "categoryOrder": [
+    "Tonight",
+    "This week",
+    "This month"
+  ],
+  "resources": [
+    {
+      "id": "demo-crisis-line",
+      "name": "Sample County Crisis Line",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "description": "24/7 phone support for anyone in emotional or psychiatric crisis.",
+      "phone": "(555) 010-0188",
+      "hours": "24/7",
+      "cost": "Free",
+      "intake": "Call any time. A counselor asks a few questions and can send a mobile team.",
+      "lastVerified": "2026-12-01",
+      "languages": [
+        "English",
+        "Spanish"
+      ],
+      "tags": [
+        "crisis",
+        "24-7"
+      ],
+      "confirmedBy": "Sample Instructor (MHFA instructor)"
+    },
+    {
+      "id": "demo-warming-center",
+      "name": "Sample Daytime Warming Center",
+      "category": "Tonight",
+      "urgency": "tonight",
+      "description": "Warm indoor space during cold weather. No sign-up needed.",
+      "phone": "(555) 010-0142",
+      "address": "10 Example Ave, Sample City",
+      "hours": "Mon-Fri 9am-3pm, Nov 1 to Mar 31",
+      "cost": "Free",
+      "lastVerified": "2026-12-10",
+      "tags": [
+        "warming-center",
+        "seasonal"
+      ]
+    },
+    {
+      "id": "demo-warm-line",
+      "name": "Peer Support Warm Line",
+      "category": "This week",
+      "urgency": "this-week",
+      "description": "Evening peer support for non-emergency emotional support.",
+      "phone": "(555) 010-0111",
+      "hours": "Daily 4pm-midnight",
+      "cost": "Free",
+      "lastVerified": "2026-12-10",
+      "tags": [
+        "peer support",
+        "warm line"
+      ]
+    },
+    {
+      "id": "demo-counseling",
+      "name": "Sliding-Scale Counseling Center",
+      "category": "This month",
+      "urgency": "this-month",
+      "description": "Therapy and psychiatry on a sliding scale. Intake by phone.",
+      "phone": "(555) 010-0199",
+      "address": "800 Trial Rd, Sample City",
+      "hours": "Mon-Fri 9am-5pm",
+      "cost": "Sliding scale: you pay based on income",
+      "insurance": "Medicaid and most private plans",
+      "intake": "Call to book an intake visit. Bring photo ID and your insurance card.",
+      "lastVerified": "2026-11-20",
+      "website": "https://example.org/counseling",
+      "tags": [
+        "counseling",
+        "low cost"
+      ],
+      "confirmedBy": "Sample Instructor (MHFA instructor)"
+    }
+  ]
+}

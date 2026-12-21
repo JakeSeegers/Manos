@@ -1,0 +1,42 @@
+{
+  "updated": "2026-12-21",
+  "regions": [
+    {
+      "id": "sample-county",
+      "name": "Sample County (demo)",
+      "file": "regions/sample-county.json",
+      "zips": [
+        "00000"
+      ],
+      "zipPrefixes": []
+    },
+    {
+      "id": "washtenaw-mi",
+      "name": "Washtenaw County, Michigan",
+      "file": "regions/washtenaw-mi.json",
+      "zips": [
+        "48103",
+        "48104",
+        "48105",
+        "48106",
+        "48107",
+        "48108",
+        "48109",
+        "48113",
+        "48115",
+        "48118",
+        "48130",
+        "48158",
+        "48160",
+        "48175",
+        "48176",
+        "48189",
+        "48190",
+        "48191",
+        "48197",
+        "48198"
+      ],
+      "zipPrefixes": []
+    }
+  ]
+}
