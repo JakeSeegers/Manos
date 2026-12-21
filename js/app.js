@@ -1547,6 +1547,112 @@
     }
   }
 
+
+  /* ---------------- national help (hard coded, always available) ---------------- */
+  const NATIONAL_HELP = [
+    { title: 'Crisis lines', items: [
+      { name: '988 Suicide & Crisis Lifeline',
+        lines: [
+          { t: 'Call 988', href: 'tel:988' }, { t: 'Text 988', href: 'sms:988' },
+          { t: 'Chat: 988lifeline.org', href: 'https://988lifeline.org', ext: true }
+        ],
+        text: [
+          'TTY users: use your preferred relay service, or dial 711 then 988.',
+          'This is a crisis line that can help with many issues, not just suicide. Anyone who feels sad, hopeless or suicidal can call. So can family and friends who are worried about someone, and anyone who wants a referral for mental health treatment. A trained professional nearby talks with the caller about what they are feeling or their worry about someone else. The call is toll free, 24 hours a day, 7 days a week.'
+        ],
+        links: [
+          { t: '988 frequently asked questions', href: 'https://www.samhsa.gov/findhelp/988/faqs' },
+          { t: '988 fact sheet (PDF)', href: 'https://www.samhsa.gov/sites/default/files/988-factsheet.pdf' }
+        ] },
+      { name: 'Lifeline Crisis Chat',
+        lines: [{ t: 'crisischat.org', href: 'https://www.crisischat.org', ext: true }],
+        text: ['Chat online with crisis centers around the United States.'] },
+      { name: 'The Trevor Project',
+        lines: [{ t: 'Call 866-488-7386', href: 'tel:+18664887386' }, { t: 'Text START to 678678', href: 'sms:678678?body=START' },
+                { t: 'thetrevorproject.org', href: 'https://www.thetrevorproject.org', ext: true }],
+        text: ['Trained counselors are available 24/7 for people under 25 who are in crisis, feeling suicidal, or need a safe place to talk without judgment. They focus on supporting the LGBTQIA+ community.'] }
+    ] },
+    { title: 'Violence and abuse', items: [
+      { name: 'Rape, Abuse & Incest National Network (RAINN)', lines: [{ t: 'Call 800-656-4673', href: 'tel:+18006564673' }] },
+      { name: 'National Domestic Violence Hotline', lines: [{ t: 'Call 800-799-7233', href: 'tel:+18007997233' }, { t: 'TTY: 800-787-3224', href: 'tel:+18007873224' }] }
+    ] },
+    { title: 'More support', items: [
+      { name: 'Safe Call Now', lines: [{ t: 'Call 1-206-459-3020', href: 'tel:+12064593020' }, { t: 'safecallnowusa.org', href: 'https://www.safecallnowusa.org/', ext: true }] },
+      { name: 'Redline Rescue', lines: [{ t: 'redlinerescue.org', href: 'https://redlinerescue.org/', ext: true }] },
+      { name: 'Axon Aid: Family First Initiative', lines: [{ t: 'axon.com/aid/family-first', href: 'https://www.axon.com/aid/family-first', ext: true }] }
+    ] },
+    { title: 'Find help and information', items: [
+      { name: 'SAMHSA: find help', lines: [{ t: 'samhsa.gov/find-help', href: 'https://www.samhsa.gov/find-help', ext: true }],
+        text: ['Search for mental health services and treatment centers by location, whether they serve youth, payment options (private insurance, cash or other), languages spoken and more.'] },
+      { name: 'Child Welfare Information Gateway: mandatory reporters of child abuse and neglect',
+        lines: [{ t: 'Summary of state laws', href: 'https://www.childwelfare.gov/systemwide/laws_policies/state/index.cfm', ext: true }],
+        text: ['This summary also tells you whether you are required by law to report, with the specific law for each state.'] }
+    ] },
+    { title: 'Stress and wellbeing (not for a crisis)', items: [
+      { name: 'Stress management (UCF RESTORES)', lines: [{ t: 'ucfrestores.com/resources/stress-management', href: 'https://ucfrestores.com/resources/stress-management/', ext: true }] },
+      { name: 'Positive Intelligence', lines: [{ t: 'positiveintelligence.com', href: 'https://www.positiveintelligence.com', ext: true }] }
+    ] }
+  ];
+  function helpLink(l) {
+    const ext = l.ext || /^https?:/.test(l.href);
+    return '<a class="help-link' + (/^(tel|sms):/.test(l.href) ? ' help-call' : '') + '" href="' + esc(l.href) + '"' +
+      (ext ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + esc(l.t) + '</a>';
+  }
+  function helpDrawerHtml() {
+    return '<div class="help-backdrop" data-help-close></div>' +
+      '<div class="help-panel">' +
+      '<div class="help-head"><h2 id="help-title">National help</h2>' +
+      '<button type="button" class="icon-btn" id="help-close" data-help-close aria-label="Close">' + I.x + '</button></div>' +
+      '<div class="help-body">' +
+      '<div class="crisis-bar" role="note"><strong>In an emergency, call 911.</strong> If you or someone near you is in danger right now, do not wait.</div>' +
+      NATIONAL_HELP.map((sec) =>
+        '<section class="help-sec"><h3>' + esc(sec.title) + '</h3>' +
+        sec.items.map((it) =>
+          '<div class="help-item"><h4>' + esc(it.name) + '</h4>' +
+          '<p class="help-lines">' + (it.lines || []).map(helpLink).join('') + '</p>' +
+          (it.text || []).map((t) => '<p>' + esc(t) + '</p>').join('') +
+          ((it.links || []).length ? '<p class="help-more">' + it.links.map(helpLink).join('') + '</p>' : '') +
+          '</div>'
+        ).join('') + '</section>'
+      ).join('') +
+      '<p class="help-foot">These national contacts are written into the app and do not change with your ZIP code. Phone numbers and websites can change, so call or check the site to confirm.</p>' +
+      '</div></div>';
+  }
+  let helpReturnFocus = null;
+  function openHelp() {
+    const d = document.getElementById('help-drawer');
+    if (!d) return;
+    helpReturnFocus = document.activeElement;
+    d.innerHTML = helpDrawerHtml();
+    d.hidden = false;
+    document.body.classList.add('help-open');
+    const c = document.getElementById('help-close');
+    if (c) c.focus();
+  }
+  function closeHelp() {
+    const d = document.getElementById('help-drawer');
+    if (!d || d.hidden) return;
+    d.hidden = true; d.innerHTML = '';
+    document.body.classList.remove('help-open');
+    if (helpReturnFocus && helpReturnFocus.focus) helpReturnFocus.focus();
+  }
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('#help-btn')) { openHelp(); return; }
+    if (e.target.closest && e.target.closest('[data-help-close]')) closeHelp();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeHelp();
+    if (e.key === 'Tab') {
+      const d = document.getElementById('help-drawer');
+      if (!d || d.hidden) return;
+      const f = Array.from(d.querySelectorAll('a[href], button')).filter((x) => x.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+
   window.addEventListener('hashchange', route);
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();

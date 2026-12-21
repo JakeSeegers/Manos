@@ -29,6 +29,11 @@
       </a>
       <div class="app-bar-actions">
         <span class="area-chip" id="area-chip" hidden></span>
+        <button type="button" class="icon-btn" id="help-btn" aria-label="National help lines" aria-haspopup="dialog" aria-controls="help-drawer" data-testid="button-help">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h16" />
+          </svg>
+        </button>
         <a class="icon-btn" href="#/settings" aria-label="Settings and data management" data-testid="button-settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />
@@ -49,6 +54,8 @@
     </svg>
     <span class="fab-count" id="fab-count" hidden>0</span>
   </a>
+
+  <div class="help-drawer" id="help-drawer" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden></div>
 
   <div class="toast-region" id="toast-region" aria-live="polite"></div>
   <div class="dialog-region" id="dialog-region"></div>
