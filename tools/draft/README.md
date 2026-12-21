@@ -52,3 +52,11 @@ Use the full state name and the main town. A short name such as "Garfield County
 - Never publish a draft without review.
 - Keep the source link for every entry.
 - Do not put API keys in files in this repository.
+
+## Optional: FindTreatment.gov (SAMHSA)
+
+Add `--samhsa-miles 15 --lat 42.28 --lon -83.74` to also pull mental health facilities near the area center.
+- A phone that the web search also found gets one more source. A new phone becomes a draft marked "SAMHSA listing only".
+- Facilities with the crisis-services code go to "This week". The rest go to "This month". Sliding fee and insurance are filled in when listed.
+- It has no hours and no verified date. Some phones are central or telehealth lines, so call before you publish.
+- It is an open export with no key. Nothing says we may rely on it. If it stops working, the tool skips it and the rest still runs.
