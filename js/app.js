@@ -1224,6 +1224,60 @@
   };
   function appBaseUrl() { return location.href.split('#')[0].replace(/index\.html$/, ''); }
 
+  /* ---------------- live lookup for ZIPs with no hand-made list ---------------- */
+  const LIVE_URL = 'https://kcsjdgpatoiprgvthdlc.supabase.co/functions/v1/manos-lookup';
+  const LIVE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtjc2pkZ3BhdG9pcHJndnRoZGxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzMjYzNzYsImV4cCI6MjA5NTkwMjM3Nn0.1PhXbGVqftqZrJyuThq5ZlpQcKDwVUvRUJKG3W61ig4';
+  const LIVE_NOTICE = 'Not confirmed by a person. This list was found automatically from public sources. Call to check before you rely on it.';
+  let liveTimer = null;
+  async function callLive(zip) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 30000);
+    try {
+      const r = await fetch(LIVE_URL, { method: 'POST', signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json', apikey: LIVE_KEY, Authorization: 'Bearer ' + LIVE_KEY },
+        body: JSON.stringify({ zip: zip }) });
+      if (!r.ok) return null;
+      return await r.json();
+    } catch (e) { return null; } finally { clearTimeout(t); }
+  }
+  function liveFile(d) {
+    const rank = { 'Tonight': 0, 'This week': 1, 'This month': 2 };
+    const items = (Array.isArray(d.listings) ? d.listings : []).map((x) => {
+      const o = Object.assign({}, x);
+      if (typeof o.website === 'string' && o.website && !/^https?:\/\//i.test(o.website)) o.website = 'https://' + o.website;
+      delete o.lastVerified; delete o.confirmedBy;
+      o.notes = [o.sourceNote, 'Not confirmed by a person. Call to check.'].filter(Boolean).join(' ');
+      return o;
+    }).sort((a, b) => (rank[a.category] ?? 3) - (rank[b.category] ?? 3));
+    return { area: d.area || 'Your area', updated: new Date().toISOString().slice(0, 10),
+      sourceNote: 'Found automatically from SAMHSA, HRSA and web pages. Not confirmed by a person.',
+      categoryOrder: ['Tonight', 'This week', 'This month'],
+      resources: NATIONAL_FILE.resources.concat(items) };
+  }
+  async function liveLookup(zip) {
+    const d = await callLive(zip);
+    if (!d || (d.status !== 'ready' && d.status !== 'pending') || !Array.isArray(d.listings)) return null;
+    const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
+    if (!res.ok) return null;
+    pendingNotice = [LIVE_NOTICE + (d.status === 'pending' ? ' We are still searching. More may be added in a few minutes.' : '')];
+    if (d.status === 'pending') pollLive(zip);
+    return { ok: true, region: d.area, live: true };
+  }
+  function pollLive(zip) {
+    clearInterval(liveTimer);
+    let n = 0;
+    liveTimer = setInterval(async () => {
+      if (++n > 30) { clearInterval(liveTimer); return; }
+      const d = await callLive(zip);
+      if (!d || d.status === 'error') { clearInterval(liveTimer); return; }
+      if (d.status === 'ready') {
+        clearInterval(liveTimer);
+        const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
+        if (res.ok) { pendingNotice = [LIVE_NOTICE]; toast('More results were added to your list.'); if (/^#\/(browse)?$|^$/.test(location.hash)) route(); }
+      }
+    }, 10000);
+  }
+
   async function loadRegionForZip(zip) {
     if (!/^\d{5}$/.test(zip)) return { ok: false, msg: 'Enter a 5-digit ZIP code.' };
     let index;
@@ -1243,6 +1297,8 @@
       }));
     }
     if (!hit || typeof hit.file !== 'string' || !/^regions\/[A-Za-z0-9._-]+\.json$/.test(hit.file)) {
+      const live = await liveLookup(zip);
+      if (live) return live;
       const res = await importResourceText(JSON.stringify(NATIONAL_FILE), 'national');
       if (res.ok) pendingNotice = ['There is no local list for ' + zip + ' yet. These are the national lines. Call 211 for local help.'];
       return res.ok ? { ok: true, national: true } : { ok: false, msg: 'Something went wrong. Try again.' };

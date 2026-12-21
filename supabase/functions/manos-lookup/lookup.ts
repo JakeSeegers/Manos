@@ -18,10 +18,22 @@ async function getJson(url: string, init: RequestInit = {}, ms = 25000): Promise
 }
 
 export type Place = { lat: number; lon: number; areaId: string; name: string; state: string };
+async function zipCenter(zip: string): Promise<{ lat: number; lon: number } | null> {
+  try {
+    const n = await getJson(`https://nominatim.openstreetmap.org/search?postalcode=${zip}&country=us&format=json&limit=1`);
+    if (n[0]) return { lat: Number(n[0].lat), lon: Number(n[0].lon) };
+  } catch { /* try the backup */ }
+  try {
+    const z = await getJson(`https://api.zippopotam.us/us/${zip}`);
+    const pl = z?.places?.[0];
+    if (pl) return { lat: Number(pl.latitude), lon: Number(pl.longitude) };
+  } catch { /* give up */ }
+  return null;
+}
 export async function placeForZip(zip: string): Promise<Place | null> {
-  const n = await getJson(`https://nominatim.openstreetmap.org/search?postalcode=${zip}&country=us&format=json&limit=1`);
-  if (!n[0]) return null;
-  const lat = Number(n[0].lat), lon = Number(n[0].lon);
+  const c = await zipCenter(zip);
+  if (!c) return null;
+  const { lat, lon } = c;
   const g = await getJson(`https://geocoding.geo.census.gov/geocoder/geographies/coordinates?x=${lon}&y=${lat}&benchmark=Public_AR_Current&vintage=Current_Current&format=json`);
   const geo = g?.result?.geographies || {};
   const co = (geo.Counties || [])[0], st = (geo.States || [])[0];

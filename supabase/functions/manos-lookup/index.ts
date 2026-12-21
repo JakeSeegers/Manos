@@ -82,6 +82,6 @@ Deno.serve(async (req) => {
     EdgeRuntime.waitUntil(background(areaId, place, instant));
     return json({ status: "pending", area: place.name, listings: instant });
   } catch (e) {
-    return json({ status: "error", message: "Lookup failed. Call 211 for local help." }, 200);
+    return json({ status: "error", message: "Lookup failed. Call 211 for local help.", detail: String(e).slice(0, 200) }, 200);
   }
 });
