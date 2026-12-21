@@ -33,7 +33,8 @@
       "tags": [
         "crisis",
         "24-7"
-      ]
+      ],
+      "confirmedBy": "Sample Instructor (MHFA instructor)"
     },
     {
       "id": "demo-warming-center",
@@ -83,7 +84,8 @@
       "tags": [
         "counseling",
         "low cost"
-      ]
+      ],
+      "confirmedBy": "Sample Instructor (MHFA instructor)"
     }
   ]
 }

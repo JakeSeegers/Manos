@@ -61,7 +61,7 @@
   })();
 
   const KEYS = { resources: 'rh.resources', pkg: 'rh.package', ack: 'rh.ack' };
-  const RES_FIELDS = ['id', 'name', 'category', 'description', 'phone', 'altPhone', 'address', 'hours', 'eligibility', 'website', 'whatToBring', 'languages', 'notes', 'tags', 'cost', 'insurance', 'intake', 'lastVerified', 'urgency'];
+  const RES_FIELDS = ['id', 'name', 'category', 'description', 'phone', 'altPhone', 'address', 'hours', 'eligibility', 'website', 'whatToBring', 'languages', 'notes', 'tags', 'cost', 'insurance', 'intake', 'lastVerified', 'urgency', 'confirmedBy'];
   const URGENCY = { 'tonight': 'Tonight', 'this-week': 'This week', 'this-month': 'This month' };
   const NOTES_MAX = 500;
 
@@ -117,7 +117,7 @@
     const days = Math.floor((Date.now() - d.getTime()) / 86400000);
     const limit = r.urgency === 'tonight' ? STALE_DAYS_TONIGHT : STALE_DAYS;
     if (days > limit) return { state: 'stale', text: 'Last checked ' + days + ' days ago. Call to confirm.' };
-    return { state: 'ok', text: 'Verified ' + fmtDate(r.lastVerified + 'T00:00:00') };
+    return { state: 'ok', text: (r.confirmedBy ? 'Confirmed by ' + r.confirmedBy + ', ' : 'Verified ') + fmtDate(r.lastVerified + 'T00:00:00') };
   }
   function freshHtml(r) {
     const f = freshness(r);
@@ -410,6 +410,7 @@
       ['whatToBring', 'languages', 'tags'].forEach((f) => {
         if (Array.isArray(r[f]) && r[f].length) res[f] = r[f].map(String);
       });
+      if (typeof r.confirmedBy === 'string' && r.confirmedBy.trim()) res.confirmedBy = r.confirmedBy.trim().slice(0, 80);
       if (typeof r.lastVerified === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.lastVerified.trim())) res.lastVerified = r.lastVerified.trim();
       if (URGENCY[r.urgency]) res.urgency = r.urgency;
       return res;
@@ -451,7 +452,7 @@
       { id: 'sample-shelter', urgency: 'tonight', lastVerified: '2026-10-01', cost: 'Free', name: 'Sample Community Shelter', category: 'Tonight', description: 'Emergency overnight shelter with evening check-in; call for a bed.', phone: '(555) 010-0142', address: '10 Example Ave, Sample City', hours: 'Intake 5–9pm daily; phone 24/7', eligibility: 'Adults 18+', whatToBring: ['Photo ID if you have it', 'Medications'], notes: 'Call first — beds fill by 6pm.', tags: ['shelter'] },
       { id: 'sample-food-pantry', urgency: 'this-week', name: 'Neighborhood Food Pantry', category: 'This week', description: 'Free groceries; no appointment needed.', phone: '(555) 010-0177', address: '220 Demo St, Sample City', hours: 'Tue & Thu 10am–2pm, Sat 9am–12pm', eligibility: 'None', website: 'https://example.org/pantry', whatToBring: ['Proof of address (any mail)', 'Shopping bags'], tags: ['pantry'] },
       { id: 'sample-meals', urgency: 'this-week', lastVerified: '2026-12-05', cost: 'Free', name: 'Community Kitchen', category: 'This week', description: 'Free hot dinners, eat-in or takeaway.', phone: '(555) 010-0155', address: '5 Sample Blvd, Sample City', hours: 'Daily 5–7pm', eligibility: 'None', tags: ['meals', 'daily'] },
-      { id: 'sample-counseling', urgency: 'this-month', lastVerified: '2026-11-20', cost: 'Sliding scale: you pay based on income', insurance: 'Medicaid and most private plans', intake: 'Call to book an intake visit. Bring photo ID and your insurance card.', name: 'Sliding-Scale Counseling Center', category: 'This month', description: 'Therapy and psychiatry on a sliding scale; intake by phone.', phone: '(555) 010-0199', address: '800 Trial Rd, Sample City', hours: 'Mon–Fri 9am–5pm', eligibility: 'Uninsured and underinsured adults', website: 'https://example.org/counseling', notes: 'Waitlist for psychiatry; therapy within 2 weeks.', tags: ['counseling', 'sliding-scale'] },
+      { id: 'sample-counseling', urgency: 'this-month', lastVerified: '2026-11-20', confirmedBy: 'Sample Instructor (MHFA instructor)', cost: 'Sliding scale: you pay based on income', insurance: 'Medicaid and most private plans', intake: 'Call to book an intake visit. Bring photo ID and your insurance card.', name: 'Sliding-Scale Counseling Center', category: 'This month', description: 'Therapy and psychiatry on a sliding scale; intake by phone.', phone: '(555) 010-0199', address: '800 Trial Rd, Sample City', hours: 'Mon–Fri 9am–5pm', eligibility: 'Uninsured and underinsured adults', website: 'https://example.org/counseling', notes: 'Waitlist for psychiatry; therapy within 2 weeks.', tags: ['counseling', 'sliding-scale'] },
       { id: 'sample-warm-line', urgency: 'this-week', lastVerified: '2026-12-10', cost: 'Free', name: 'Peer Support Warm Line', category: 'This week', description: 'Evening peer-support line for non-emergency emotional support.', phone: '(555) 010-0111', hours: 'Daily 4pm–midnight', eligibility: 'None', tags: ['peer support'] }
     ]
   };
