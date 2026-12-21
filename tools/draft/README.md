@@ -95,3 +95,15 @@ python3 tools/draft/confirm.py washtenaw-mi --list-unverified    # see which lis
 
 It sets `confirmedBy` and `lastVerified` on the listing and adds a line to `regions/confirmations.jsonl`.
 The app then shows "Confirmed by Jane Doe (MHFA instructor), Dec 21, 2026". Merge the change to publish it.
+
+### Using Gemini instead of Claude
+
+```bash
+python3 enrich_llm.py draft.json --provider gemini --limit 3
+```
+
+- Default model: `gemini-3.1-flash-lite` (fast). `gemini-3.5-flash` often answered "high demand" (503) when tested.
+- On your own computer set `GEMINI_API_KEY`. In a cloud session, save the key with the secure form and the proxy adds it.
+- Tested on four Washtenaw pages: it matched my hand-made results for the warmline (hours 10am to 2am) and SafeHouse (24/7).
+  It sometimes writes cost as a short word like "free" or "sliding-scale" instead of a sentence, so a reviewer should reword it.
+- The same code checks apply: a field with no matching quote is dropped.
