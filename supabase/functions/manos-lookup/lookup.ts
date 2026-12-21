@@ -165,8 +165,9 @@ export function checkService(s: any, pageText: string): boolean {
   return true;
 }
 
-export type Stats = { searches: number; failed: number };
-export async function webSearch(env: Env, p: Place, stats: Stats = { searches: 0, failed: 0 }): Promise<Listing[]> {
+export type Stats = { searches: number; failed: number; urls: number; read: number; proposed: number; kept: number; err: string };
+export const newStats = (): Stats => ({ searches: 0, failed: 0, urls: 0, read: 0, proposed: 0, kept: 0, err: "" });
+export async function webSearch(env: Env, p: Place, stats: Stats = newStats()): Promise<Listing[]> {
   const where = p.name;
   const urls = new Map<string, string>();
   for (const t of TOPICS) {
@@ -178,10 +179,11 @@ export async function webSearch(env: Env, p: Place, stats: Stats = { searches: 0
       for (const r of d?.web?.results || []) {
         if (!/\.(pdf|jpg|png)$/i.test(r.url) && !BLOCK_HOSTS.test(r.url)) urls.set(r.url, r.title || "");
       }
-    } catch { stats.failed++; /* Brave refused or is out of credit */ }
+    } catch (e) { stats.failed++; stats.err ||= "brave: " + String(e).slice(0, 60); }
     await new Promise((s) => setTimeout(s, 700));
   }
   const list = [...urls.keys()].slice(0, 24);
+  stats.urls = list.length;
   const found = new Map<string, Listing>();
   for (let i = 0; i < list.length; i += 6) {
     const batch = list.slice(i, i + 6);
@@ -191,18 +193,21 @@ export async function webSearch(env: Env, p: Place, stats: Stats = { searches: 0
       if (env.TAVILY) h.Authorization = "Bearer " + env.TAVILY;
       const d = await getJson("https://api.tavily.com/extract", { method: "POST", headers: h, body: JSON.stringify({ urls: batch }) }, 40000);
       pages = d?.results || [];
-    } catch { continue; }
+    } catch (e) { stats.err ||= "tavily: " + String(e).slice(0, 60); continue; }
     await Promise.all(pages.map(async (pg) => {
       try {
         const text: string = pg.raw_content || "";
         if (text.length < 200) return;
+        stats.read++;
         for (const s of await geminiExtract(env, text, where)) {
+          stats.proposed++;
           if (!checkService(s, text)) continue;
           const d = digits(s.phone);
           if (found.has(d)) continue;
           if (/^(800|833|844|855|866|877|888)/.test(d)) continue; // toll-free numbers on web pages are mostly referral lines
           let cat = ["Tonight", "This week", "This month"].includes(s.category) ? s.category : "This week";
           if (cat === "Tonight" && !/24\s*\/\s*7|24 hours|around the clock/i.test(String(s.hours || ""))) cat = "This week";
+          stats.kept++;
           found.set(d, base({
             name: String(s.name).slice(0, 120), phone: d, description: String(s.description || "").slice(0, 400),
             address: s.address ? String(s.address).slice(0, 160) : undefined, hours: s.hours ? String(s.hours).slice(0, 120) : undefined,
@@ -210,7 +215,7 @@ export async function webSearch(env: Env, p: Place, stats: Stats = { searches: 0
             website: pg.url, category: cat, urgency: cat === "Tonight" ? "tonight" : cat === "This week" ? "this-week" : "this-month",
           }, "web", { sourceNote: "Found on the web: " + pg.url }));
         }
-      } catch { /* one bad page is fine */ }
+      } catch (e) { stats.err ||= "gemini: " + String(e).slice(0, 60); }
     }));
   }
   return [...found.values()];

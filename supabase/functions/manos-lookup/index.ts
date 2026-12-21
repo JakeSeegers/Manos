@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { Env, Listing, Stats, hrsa, mergeByPhone, placeForZip, samhsa, webSearch } from "./lookup.ts";
+import { Env, Listing, Stats, hrsa, newStats, mergeByPhone, placeForZip, samhsa, webSearch } from "./lookup.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -47,13 +47,14 @@ async function countSearches(n: number) {
 
 async function background(areaId: string, place: Awaited<ReturnType<typeof placeForZip>> & {}, instant: Listing[]) {
   try {
-    const stats: Stats = { searches: 0, failed: 0 };
+    const stats: Stats = newStats();
     const web = await webSearch(env, place, stats);
     await countSearches(stats.searches);
     await saveListings(areaId, mergeByPhone([instant, web]));
     // If most searches failed (no key, no credit), keep the government results but retry in 12 hours.
-    const weak = stats.failed * 2 > stats.searches;
-    await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}`, { method: "PATCH", body: JSON.stringify({ status: weak ? "error" : "ready", note: weak ? "web search unavailable" : null, updated_at: new Date().toISOString() }) });
+    const weak = stats.failed * 2 > stats.searches || (stats.urls > 0 && stats.read === 0);
+    const summary = `searches ${stats.searches} (failed ${stats.failed}), pages ${stats.urls}, read ${stats.read}, services proposed ${stats.proposed}, kept ${stats.kept}${stats.err ? ", first error: " + stats.err : ""}`;
+    await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}`, { method: "PATCH", body: JSON.stringify({ status: weak ? "error" : "ready", note: summary, updated_at: new Date().toISOString() }) });
   } catch (e) {
     await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}`, { method: "PATCH", body: JSON.stringify({ status: "error", note: String(e).slice(0, 200), updated_at: new Date().toISOString() }) });
   }
