@@ -148,13 +148,13 @@ category is one of: "Tonight" (24/7 crisis, shelter now), "This week" (counselin
 export async function geminiExtract(env: Env, pageText: string, where: string, looking = "", stats?: Stats): Promise<any[]> {
   const h: Record<string, string> = { "Content-Type": "application/json" };
   if (env.GEMINI) h.Authorization = "Bearer " + env.GEMINI;
-  for (let a = 0; a < 3; a++) {
+  for (let a = 0; a < 4; a++) {
     const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
       method: "POST", headers: h,
       body: JSON.stringify({ model: env.model || "gemini-3.1-flash-lite", response_format: { type: "json_object" },
         messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `Area: ${where}\nLOOKING FOR: ${looking}\n\nPAGE TEXT:\n${pageText.slice(0, 14000)}` }] }),
     });
-    if (r.status === 429 || r.status === 503) { if (stats) stats.limited++; await new Promise((s) => setTimeout(s, 1500 * (a + 1))); continue; }
+    if (r.status === 429 || r.status === 503) { if (stats) stats.limited++; await new Promise((s) => setTimeout(s, 2500 * (a + 1))); continue; }
     if (!r.ok) throw new Error("gemini " + r.status);
     const j = await r.json();
     try { return JSON.parse(j.choices[0].message.content).services || []; } catch { return []; }
@@ -166,12 +166,19 @@ export async function geminiExtract(env: Env, pageText: string, where: string, l
 export function dropReason(s: any, pageText: string): string {
   const ph = digits(s?.phone);
   if (ph.length !== 10 || !s?.name || !s?.quote) return "nophone";
-  const page = norm(pageText);
-  if (!page.includes(norm(String(s.quote)))) return "quote";
-  if (!digits(page).includes(ph) || !digits(String(s.quote)).includes(ph)) return "phone";
+  // Compare letters and digits only, so markdown, punctuation and line breaks do not matter.
+  const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const quote = flat(String(s.quote));
+  if (quote.length < 8 || !flat(pageText.replace(/\]\([^)]*\)/g, "]")).includes(quote)) return "quote";
+  if (!digits(pageText).includes(ph) || !digits(String(s.quote)).includes(ph)) return "phone";
   return "";
 }
 export function checkService(s: any, pageText: string): boolean { return dropReason(s, pageText) === ""; }
+
+async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
+}
 
 export type Stats = { searches: number; failed: number; urls: number; read: number; proposed: number; kept: number; limited: number; dQuote: number; dPhone: number; dNoPhone: number; dToll: number; dDup: number; err: string };
 export const newStats = (): Stats => ({ searches: 0, failed: 0, urls: 0, read: 0, proposed: 0, kept: 0, limited: 0, dQuote: 0, dPhone: 0, dNoPhone: 0, dToll: 0, dDup: 0, err: "" });
@@ -207,7 +214,7 @@ export async function webSearch(env: Env, p: Place, stats: Stats = newStats(), o
         const d = await getJson("https://api.tavily.com/extract", { method: "POST", headers: h, body: JSON.stringify({ urls: batch }) }, 40000);
         pages = d?.results || [];
       } catch (e) { stats.err ||= "tavily: " + String(e).slice(0, 60); continue; }
-      await Promise.all(pages.map(async (pg) => {
+      await pool(pages, 3, async (pg) => {
         try {
           const text: string = pg.raw_content || "";
           if (text.length < 200) return;
@@ -231,7 +238,7 @@ export async function webSearch(env: Env, p: Place, stats: Stats = newStats(), o
             }, "web", { sourceNote: "Found on the web: " + pg.url, level: lv.level }));
           }
         } catch (e) { stats.err ||= "gemini: " + String(e).slice(0, 60); }
-      }));
+      });
     }
     await onLevel(lv.level, [...found.values()]);
   }
