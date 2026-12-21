@@ -107,3 +107,12 @@ python3 enrich_llm.py draft.json --provider gemini --limit 3
 - Tested on four Washtenaw pages: it matched my hand-made results for the warmline (hours 10am to 2am) and SafeHouse (24/7).
   It sometimes writes cost as a short word like "free" or "sliding-scale" instead of a sentence, so a reviewer should reword it.
 - The same code checks apply: a field with no matching quote is dropped.
+
+## Run it from GitHub (no command line)
+
+One time: in the repo go to Settings, Secrets and variables, Actions, and add three secrets:
+`BRAVE_API_KEY`, `TAVILY_API_KEY` and `GEMINI_API_KEY`.
+
+Each time: Actions tab, "Draft a region", Run workflow. Fill in the place, state, ZIP codes and center point.
+When it finishes, download the `draft-region` file. It holds `draft.json` and `enriched.json`.
+Every listing is a draft. A person must check each one before it goes in a region file.

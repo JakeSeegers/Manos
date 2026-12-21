@@ -1,0 +1,85 @@
+name: Draft a region
+
+# Run from the Actions tab: "Draft a region" -> "Run workflow".
+# It makes a DRAFT file only. Nothing is published. A person must check every listing.
+on:
+  workflow_dispatch:
+    inputs:
+      place:
+        description: 'Place, with full state name and main town. Example: Washtenaw County, Michigan (Ann Arbor)'
+        required: true
+      state:
+        description: 'Two-letter state (for the NPI search). Example: MI'
+        required: true
+      zips:
+        description: 'ZIP codes for this area, 5 digits, commas, no spaces'
+        required: true
+      lat:
+        description: 'Latitude of the area center. Example: 42.2808'
+        required: true
+      lon:
+        description: 'Longitude of the area center. Example: -83.743'
+        required: true
+      miles:
+        description: 'Search radius in miles for SAMHSA and HRSA'
+        default: '15'
+      season:
+        description: 'Add warming or cooling centers'
+        type: choice
+        options: [none, winter, summer]
+        default: none
+      use_llm:
+        description: 'Fill hours, cost and tags with Gemini'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the draft
+        env:
+          PLACE: ${{ inputs.place }}
+          STATE: ${{ inputs.state }}
+          ZIPS: ${{ inputs.zips }}
+          LAT: ${{ inputs.lat }}
+          LON: ${{ inputs.lon }}
+          MILES: ${{ inputs.miles }}
+          SEASON: ${{ inputs.season }}
+          USE_LLM: ${{ inputs.use_llm }}
+          BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: ./tools/draft/run_draft.sh
+      - name: Summary
+        if: always()
+        run: |
+          python3 -I - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          f = "tools/draft/out/enriched.json" if os.path.exists("tools/draft/out/enriched.json") else "tools/draft/out/draft.json"
+          if not os.path.exists(f):
+              print("No draft was made. Open the log above.")
+          else:
+              d = json.load(open(f))
+              r = d["resources"]
+              print("## Draft: " + d["area"])
+              print(f"{len(r)} listings, {len(d.get('leads', []))} pages to read by hand.")
+              print("")
+              print("**Every listing is a draft. A person must check it before anyone uses it.**")
+          PY
+      - name: Save the draft
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: draft-region
+          path: tools/draft/out/
+          if-no-files-found: warn
+          retention-days: 14
