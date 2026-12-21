@@ -6,8 +6,9 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+const SEARCH_VERSION = 4; // raise this when the search changes: older saved areas are searched again
 const DAILY_NEW_AREAS = 10;
-const MONTHLY_NEW_AREAS = 60; // 14 Brave searches each, about 840, inside the $5 free monthly credit, inside the $5 free monthly credit
+const MONTHLY_NEW_AREAS = 50; // 17 Brave searches each, about 850, inside the $5 free monthly credit, inside the $5 free monthly credit
 const FRESH_DAYS = 30;
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -19,7 +20,7 @@ const db = async (path: string, init: RequestInit = {}) => {
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 };
-const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+const json = (o: unknown, status = 200) => new Response(JSON.stringify({ version: SEARCH_VERSION, ...(o as object) }), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 async function listings(areaId: string) {
   const rows = await db(`manos_area_listings?area_id=eq.${encodeURIComponent(areaId)}&select=data`);
@@ -80,14 +81,15 @@ Deno.serve(async (req) => {
     const area = (await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}&select=*`))?.[0];
     if (area) {
       const age = (Date.now() - new Date(area.updated_at).getTime()) / 86400000;
-      if (area.status === "ready" && age < FRESH_DAYS) return json({ status: "ready", area: area.name, listings: await listings(areaId) });
-      if (area.status === "error" && age < 0.5) return json({ status: "ready", area: area.name, listings: await listings(areaId) });
+      const current = (area.version ?? 1) >= SEARCH_VERSION;
+      if (area.status === "ready" && age < FRESH_DAYS && current) return json({ status: "ready", area: area.name, listings: await listings(areaId) });
+      if (area.status === "error" && age < 0.5 && current) return json({ status: "ready", area: area.name, listings: await listings(areaId) });
       if (area.status === "pending" && age * 1440 < 5) return json({ status: "pending", area: area.name, listings: await listings(areaId) });
     }
     if (!place) place = await placeForZip(zip);
     if (!place) return json({ status: "error", message: "We could not find that ZIP code." });
     if (!(await takeBudget())) return json({ status: "busy", message: "Too many new areas today. Try again tomorrow, or call 211." });
-    await db("manos_areas", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ id: areaId, name: place.name, state: place.state, lat: place.lat, lon: place.lon, status: "pending", note: null, started_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
+    await db("manos_areas", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ id: areaId, name: place.name, state: place.state, lat: place.lat, lon: place.lon, status: "pending", version: SEARCH_VERSION, note: null, started_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
     await db("manos_zip_areas", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ zip, area_id: areaId, lat: place.lat, lon: place.lon }) });
     const [a, b] = await Promise.allSettled([samhsa(place), hrsa(place)]);
     const instant = mergeByPhone([a.status === "fulfilled" ? a.value : [], b.status === "fulfilled" ? b.value : []]);
