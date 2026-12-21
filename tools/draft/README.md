@@ -67,3 +67,19 @@ Add `--samhsa-miles 15 --lat 42.28 --lon -83.74` to also pull mental health faci
 - `--npi --zips 48103,48104 --state MI`: counseling organizations from the NPI Registry for those ZIPs. It keeps records updated since 2023 and drops speech, dental and similar. It has no cost, hours or crisis information. Phones can be a billing office or another state (check the area code), so call before you publish.
 - Both go to "This month" and are marked "not verified". A phone that web search also found gets one more source.
 - If a site is down, the tool skips it.
+
+## Optional: fill fields with Claude (`enrich_llm.py`)
+
+Run it on your own computer after `draft_region.py`. It reads each listing's page, asks Claude for hours, cost,
+intake, languages and tags (only tags from `taxonomy.json`), and checks every answer in code.
+
+```bash
+export ANTHROPIC_API_KEY=...   # never commit it
+export TAVILY_API_KEY=...
+python3 enrich_llm.py draft.json --limit 3 --out enriched.json
+```
+
+- A field with no quote that matches the page text is dropped. Times must appear in their quote.
+- The phone, `lastVerified` and urgency are not set by the model. Urgency comes from the tags by rule.
+- The checks catch invented facts. They cannot catch a page that says something wrong, so a person confirms.
+- Cloud sessions cannot save an Anthropic key as a network secret, so run this step locally.
