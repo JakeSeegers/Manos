@@ -12,6 +12,7 @@ Last updated: 2026-12-21. Written in plain English on purpose.
 - "Call first" cue on cards no person has confirmed. Self-care line after sharing.
 - Add your own resources with tags (stay on the device).
 - State backup list: Michigan and New York.
+- Big bright design (1.8.0): big green Call button on every card, Add button with a word, bottom bar with Call 988 and Package, colored urgency tabs, strong contrast, one-hand reach.
 - Access fixes from the first audit (1.7.1): darker faint text, text at least 14 px, no outside font (no request to another company), system font.
 - Type a town or city and state (for example "Chelsea, MI") instead of a ZIP. The town is turned into its county. Results are still saved per county.
 
