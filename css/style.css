@@ -5,9 +5,9 @@
    ============================================================ */
 
 :root {
-  --font-body: 'Satoshi', 'Inter', -apple-system, 'Segoe UI', sans-serif;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
-  --text-xs: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
+  --text-xs: clamp(0.875rem, 0.85rem + 0.2vw, 0.9375rem);
   --text-sm: clamp(0.875rem, 0.8rem + 0.35vw, 1rem);
   --text-base: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);
   --text-lg: clamp(1.125rem, 1rem + 0.75vw, 1.5rem);
@@ -35,7 +35,7 @@
 
   --color-text: #232a28;
   --color-text-muted: #5d6662;
-  --color-text-faint: #8f978f;
+  --color-text-faint: #667069;
   --color-text-inverse: #f8f7f2;
 
   --color-primary: #0a6a5f;
@@ -67,7 +67,7 @@
 
     --color-text: #d6dcd9;
     --color-text-muted: #9aa5a0;
-    --color-text-faint: #6b7470;
+    --color-text-faint: #8c9792;
     --color-text-inverse: #1c211f;
 
     --color-primary: #57b3a4;
