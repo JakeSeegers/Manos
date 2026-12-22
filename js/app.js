@@ -1261,18 +1261,19 @@
   function appBaseUrl() { return location.href.split('#')[0].replace(/index\.html$/, ''); }
 
   /* ---------------- live lookup for ZIPs with no hand-made list ---------------- */
-  const APP_VERSION = '1.6.0';
+  const APP_VERSION = '1.7.0';
   const LIVE_URL = 'https://kcsjdgpatoiprgvthdlc.supabase.co/functions/v1/manos-lookup';
   const LIVE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtjc2pkZ3BhdG9pcHJndnRoZGxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzMjYzNzYsImV4cCI6MjA5NTkwMjM3Nn0.1PhXbGVqftqZrJyuThq5ZlpQcKDwVUvRUJKG3W61ig4';
   const LIVE_NOTICE = 'Not confirmed by a person. This list was found automatically from public sources. Call to check before you rely on it.';
   let liveTimer = null;
-  async function callLive(zip) {
+  async function callLive(q) {
+    const body = typeof q === 'string' ? { zip: q } : q;
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 30000);
     try {
       const r = await fetch(LIVE_URL, { method: 'POST', signal: ctl.signal,
         headers: { 'Content-Type': 'application/json', apikey: LIVE_KEY, Authorization: 'Bearer ' + LIVE_KEY },
-        body: JSON.stringify({ zip: zip }) });
+        body: JSON.stringify(body) });
       if (!r.ok) return null;
       return await r.json();
     } catch (e) { return null; } finally { clearTimeout(t); }
@@ -1324,7 +1325,7 @@
       o.notes = [lvName, o.sourceNote, 'Not confirmed by a person. Call to check.'].filter(Boolean).join(' · ');
       return o;
     }).sort((a, b) => (rank[a.category] ?? 3) - (rank[b.category] ?? 3));
-    return { area: d.area || 'Your area', updated: new Date().toISOString().slice(0, 10),
+    return { area: (d.town ? d.town + ', ' : '') + (d.area || 'Your area'), updated: new Date().toISOString().slice(0, 10),
       sourceNote: 'Found automatically from SAMHSA, HRSA and web pages. Not confirmed by a person.',
       categoryOrder: ['Tonight', 'This week', 'This month'],
       resources: NATIONAL_FILE.resources.concat(stateFileItems(d.area), items) };
@@ -1359,13 +1360,13 @@
     else if (el) el.remove();
   }
   function liveCount() { return Math.max(0, resourceData.resources.length - NATIONAL_FILE.resources.length); }
-  async function liveLookup(zip) {
+  async function liveLookup(zip) { // zip is a ZIP string, or a { place } object for a typed town
     const d = await callLive(zip);
     if (!d || (d.status !== 'ready' && d.status !== 'pending') || !Array.isArray(d.listings)) return null;
     const res = await importResourceText(JSON.stringify(liveFile(d)), 'live');
     if (!res.ok) return null;
     pendingNotice = [LIVE_NOTICE];
-    liveStatus = { state: d.status === 'pending' ? 'searching' : 'done', count: liveCount(), area: d.area, version: d.version };
+    liveStatus = { state: d.status === 'pending' ? 'searching' : 'done', count: liveCount(), area: (d.town ? d.town + ', ' : '') + d.area, version: d.version };
     if (d.status === 'pending') pollLive(zip, d.listings.length);
     return { ok: true, region: d.area, live: true };
   }
@@ -1388,7 +1389,7 @@
         if (res.ok) {
           liveStatus.count = liveCount();
           liveStatus.version = d.version || liveStatus.version;
-          if (done) { liveStatus.state = 'done'; liveStatus.area = d.area || liveStatus.area; }
+          if (done) { liveStatus.state = 'done'; liveStatus.area = d.area ? (d.town ? d.town + ', ' : '') + d.area : liveStatus.area; }
           if (grew) toast('More results were added to your list.');
           else if (done) toast('Search finished.');
           if (/^(#\/?(browse)?)?$/.test(location.hash)) route();
@@ -1398,9 +1399,9 @@
     }, 10000);
   }
 
-  async function loadRegionForZip(zip) {
+  async function loadRegionForZip(zip, liveQuery, label) {
     clearInterval(liveTimer); liveStatus = null;
-    if (!/^\d{5}$/.test(zip)) return { ok: false, msg: 'Enter a 5-digit ZIP code.' };
+    if (!liveQuery && !/^\d{5}$/.test(zip)) return { ok: false, msg: 'Enter a 5-digit ZIP code, or a town and state like Chelsea, MI.' };
     let index;
     try {
       const r = await fetch(appBaseUrl() + 'regions/index.json', { cache: 'no-cache' });
@@ -1410,18 +1411,18 @@
       return { ok: false, msg: 'Could not load the area list. Check your connection and try again.' };
     }
     const regions = Array.isArray(index.regions) ? index.regions : [];
-    let hit = regions.find((r) => Array.isArray(r.zips) && r.zips.includes(zip));
-    if (!hit) {
+    let hit = /^\d{5}$/.test(zip) ? regions.find((r) => Array.isArray(r.zips) && r.zips.includes(zip)) : null;
+    if (!hit && /^\d{5}$/.test(zip)) {
       let len = 0;
       regions.forEach((r) => (Array.isArray(r.zipPrefixes) ? r.zipPrefixes : []).forEach((pre) => {
         if (typeof pre === 'string' && zip.startsWith(pre) && pre.length > len) { hit = r; len = pre.length; }
       }));
     }
     if (!hit || typeof hit.file !== 'string' || !/^regions\/[A-Za-z0-9._-]+\.json$/.test(hit.file)) {
-      const live = await liveLookup(zip);
+      const live = await liveLookup(liveQuery || zip);
       if (live) return live;
       const res = await importResourceText(JSON.stringify(NATIONAL_FILE), 'national');
-      if (res.ok) pendingNotice = ['There is no local list for ' + zip + ' yet. These are the national lines. Call 211 for local help.'];
+      if (res.ok) pendingNotice = ['There is no local list for ' + (label || zip) + ' yet. These are the national lines. Call 211 for local help.'];
       return res.ok ? { ok: true, national: true } : { ok: false, msg: 'Something went wrong. Try again.' };
     }
     let text;
@@ -1437,23 +1438,47 @@
     pendingNotice = res.warnings && res.warnings.length ? [res.warnings.join(' ')] : null;
     return { ok: true, region: hit.name || hit.id };
   }
+  const STATE_CODES = {"AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia", "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming"};
+  /* "Chelsea, MI", "Chelsea MI" or "Chelsea, Michigan" -> { town, st } or null */
+  function parseTownInput(text) {
+    const words = String(text || '').trim().replace(/,+/g, ' ').replace(/\s+/g, ' ').slice(0, 80).split(' ').filter(Boolean);
+    for (let k = Math.min(3, words.length - 1); k >= 1; k--) {
+      const tail = words.slice(-k).join(' ').toLowerCase().replace(/\./g, '');
+      const st = Object.keys(STATE_CODES).find((c) => c.toLowerCase() === tail || STATE_CODES[c].toLowerCase() === tail);
+      if (!st) continue;
+      const town = words.slice(0, -k).join(' ').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 60);
+      if (town.length >= 2) return { town: town.replace(/(^|[ -])(\p{L})/gu, (m, a, c) => a + c.toUpperCase()), st: st };
+    }
+    return null;
+  }
+  async function loadRegionForInput(text) {
+    text = String(text || '').trim();
+    if (/^\d{5}$/.test(text)) return loadRegionForZip(text);
+    const t = parseTownInput(text);
+    if (!t) return { ok: false, msg: 'Enter a 5-digit ZIP code, or a town and state, like Chelsea, MI.' };
+    const label = t.town + ', ' + t.st;
+    const r = await callLive({ place: label, resolve: true });
+    if (!r) return { ok: false, msg: 'Could not look up that town. Check your connection and try again.' };
+    if (r.status === 'error') return { ok: false, msg: r.message || ('We could not find ' + label + '.') };
+    // If the town has a hand-made list (found by its ZIP), use that list. Otherwise search live.
+    return loadRegionForZip(r.postcode || '', { place: label }, label);
+  }
   function zipFormHtml() {
     return '<form class="zip-form" id="zip-form" novalidate>' +
       '<label for="zip-input"><strong>Find help near you</strong></label>' +
-      '<div class="zip-row"><input class="text-input" id="zip-input" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5" placeholder="ZIP code" aria-describedby="zip-msg" data-testid="input-zip" />' +
+      '<div class="zip-row"><input class="text-input" id="zip-input" type="text" inputmode="text" autocomplete="off" autocapitalize="words" maxlength="60" placeholder="ZIP code, or town and state" aria-describedby="zip-msg" data-testid="input-zip" />' +
       '<button class="btn btn-primary" type="submit" data-testid="button-zip">Find</button></div>' +
-      '<p class="hint" id="zip-msg" role="status">Your ZIP code stays on this device.</p></form>';
+      '<p class="hint" id="zip-msg" role="status">For example: 48118 or Chelsea, MI. Nothing is saved with your name. For an area with no hand-made list, the ZIP or town is sent to our search service to find local help.</p></form>';
   }
   function bindZipForm(app) {
     const form = app.querySelector('#zip-form');
     if (!form) return;
     const input = form.querySelector('#zip-input');
     const msg = form.querySelector('#zip-msg');
-    input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 5); });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       msg.textContent = 'Looking…';
-      const res = await loadRegionForZip(input.value.trim());
+      const res = await loadRegionForInput(input.value);
       if (!res.ok) { msg.textContent = res.msg; return; }
       toast(res.national ? 'National lines loaded' : 'List loaded: ' + res.region);
       if (location.hash === '#/' || location.hash === '') route(); else location.hash = '#/';

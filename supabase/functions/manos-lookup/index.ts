@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { Env, Listing, Stats, hrsa, newStats, mergeByPhone, placeForZip, samhsa, webSearch } from "./lookup.ts";
+import { Env, Listing, Stats, hrsa, newStats, mergeByPhone, parseTown, placeForTown, placeForZip, samhsa, webSearch } from "./lookup.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -64,39 +64,51 @@ async function background(areaId: string, place: Awaited<ReturnType<typeof place
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (req.method !== "POST") return json({ status: "error", message: "Use POST." }, 405);
-  let zip = "";
-  try { zip = String((await req.json()).zip || ""); } catch { /* fall through */ }
-  if (!/^\d{5}$/.test(zip)) return json({ status: "error", message: "Enter a 5-digit ZIP code." }, 400);
+  let zip = "", placeText = "", resolveOnly = false;
+  try { const b = await req.json(); zip = String(b.zip || ""); placeText = String(b.place || ""); resolveOnly = b.resolve === true; } catch { /* fall through */ }
+  const typed = /^\d{5}$/.test(zip) ? null : parseTown(placeText);
+  if (!typed && !/^\d{5}$/.test(zip)) return json({ status: "error", message: "Enter a 5-digit ZIP code, or a town and state like Chelsea, MI." }, 400);
   try {
-    const known = await db(`manos_zip_areas?zip=eq.${zip}&select=area_id,manos_areas(status,updated_at,name)`);
-    let areaId: string | null = known?.[0]?.area_id ?? null;
+    let areaId: string | null = null;
     let place = null as Awaited<ReturnType<typeof placeForZip>>;
-    if (!areaId) {
-      place = await placeForZip(zip);
-      if (!place) return json({ status: "error", message: "We could not find that ZIP code." });
-      areaId = place.areaId;
-      const ex = await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}&select=id`);
-      if (ex?.length) await db("manos_zip_areas", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ zip, area_id: areaId, lat: place.lat, lon: place.lon }) });
+    if (typed) {
+      // A typed town is turned into its county. Saved results are kept per county, as for a ZIP.
+      const t = await placeForTown(typed.town, typed.st);
+      if (!t) return json({ status: "error", message: `We could not find ${typed.town}, ${typed.st}. Check the spelling, or use a ZIP code.` });
+      if (resolveOnly) return json({ status: "resolved", area: t.name, town: t.town, postcode: t.postcode });
+      place = t; areaId = t.areaId;
+    } else {
+      const known = await db(`manos_zip_areas?zip=eq.${zip}&select=area_id,manos_areas(status,updated_at,name)`);
+      areaId = known?.[0]?.area_id ?? null;
+      if (!areaId) {
+        place = await placeForZip(zip);
+        if (!place) return json({ status: "error", message: "We could not find that ZIP code." });
+        areaId = place.areaId;
+        const ex = await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}&select=id`);
+        if (ex?.length) await db("manos_zip_areas", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ zip, area_id: areaId, lat: place.lat, lon: place.lon }) });
+      }
     }
+    const tw = typed && place ? { town: place.town } : {};
     const area = (await db(`manos_areas?id=eq.${encodeURIComponent(areaId)}&select=*`))?.[0];
     if (area) {
       const age = (Date.now() - new Date(area.updated_at).getTime()) / 86400000;
       const current = (area.version ?? 1) >= SEARCH_VERSION;
-      if (area.status === "ready" && age < FRESH_DAYS && current) return json({ status: "ready", area: area.name, listings: await listings(areaId) });
-      if (area.status === "error" && age < 0.5 && current) return json({ status: "ready", area: area.name, listings: await listings(areaId) });
-      if (area.status === "pending" && age * 1440 < 5) return json({ status: "pending", area: area.name, listings: await listings(areaId) });
+      if (area.status === "ready" && age < FRESH_DAYS && current) return json({ status: "ready", area: area.name, ...tw, listings: await listings(areaId) });
+      if (area.status === "error" && age < 0.5 && current) return json({ status: "ready", area: area.name, ...tw, listings: await listings(areaId) });
+      if (area.status === "pending" && age * 1440 < 5) return json({ status: "pending", area: area.name, ...tw, listings: await listings(areaId) });
     }
     if (!place) place = await placeForZip(zip);
     if (!place) return json({ status: "error", message: "We could not find that ZIP code." });
+    const tw2 = typed ? { town: place.town } : {};
     if (!(await takeBudget())) return json({ status: "busy", message: "Too many new areas today. Try again tomorrow, or call 211." });
     await db("manos_areas", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ id: areaId, name: place.name, state: place.state, lat: place.lat, lon: place.lon, status: "pending", version: SEARCH_VERSION, note: null, started_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
-    await db("manos_zip_areas", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ zip, area_id: areaId, lat: place.lat, lon: place.lon }) });
+    if (!typed) await db("manos_zip_areas", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ zip, area_id: areaId, lat: place.lat, lon: place.lon }) });
     const [a, b] = await Promise.allSettled([samhsa(place), hrsa(place)]);
     const instant = mergeByPhone([a.status === "fulfilled" ? a.value : [], b.status === "fulfilled" ? b.value : []]);
     await saveListings(areaId, instant);
     // @ts-ignore EdgeRuntime exists in Supabase
     EdgeRuntime.waitUntil(background(areaId, place, instant));
-    return json({ status: "pending", area: place.name, listings: instant });
+    return json({ status: "pending", area: place.name, ...tw2, listings: instant });
   } catch (e) {
     return json({ status: "error", message: "Lookup failed. Call 211 for local help.", detail: String(e).slice(0, 200) }, 200);
   }

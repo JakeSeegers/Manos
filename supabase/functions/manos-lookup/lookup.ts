@@ -41,6 +41,59 @@ export async function placeForZip(zip: string): Promise<Place | null> {
   return { lat, lon, areaId: `${st.STUSAB}-${co.STATE}${co.COUNTY}`, name: `${co.NAME}, ${st.STUSAB}`, state: st.STUSAB, town: c.town.replace(/[^\p{L}\p{N} .'-]/gu, "").slice(0, 60) };
 }
 
+
+// "Chelsea, MI", "Chelsea MI" or "Chelsea, Michigan" -> { town, st }. Returns null if it does not look like a town and state.
+const STATE_NAMES: Record<string, string> = {"AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia", "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming"};
+export function parseTown(text: string): { town: string; st: string } | null {
+  const words = String(text || "").trim().replace(/[,]+/g, " ").replace(/\s+/g, " ").slice(0, 80).split(" ").filter(Boolean);
+  for (let k = Math.min(3, words.length - 1); k >= 1; k--) {
+    const tail = words.slice(-k).join(" ").toLowerCase().replace(/\./g, "");
+    const st = Object.keys(STATE_NAMES).find((s) => s.toLowerCase() === tail || STATE_NAMES[s].toLowerCase() === tail);
+    if (!st) continue;
+    const town = words.slice(0, -k).join(" ").replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 60);
+    if (town.length >= 2) return { town: town.replace(/(^|[ -])(\p{L})/gu, (_m, a, c) => a + c.toUpperCase()), st };
+  }
+  return null;
+}
+export type PlaceT = Place & { postcode: string };
+async function censusCounty(lat: number, lon: number): Promise<{ areaId: string; name: string; state: string } | null> {
+  const g = await getJson(`https://geocoding.geo.census.gov/geocoder/geographies/coordinates?x=${lon}&y=${lat}&benchmark=Public_AR_Current&vintage=Current_Current&format=json`);
+  const geo = g?.result?.geographies || {};
+  const co = (geo.Counties || [])[0], s = (geo.States || [])[0];
+  return co && s ? { areaId: `${s.STUSAB}-${co.STATE}${co.COUNTY}`, name: `${co.NAME}, ${s.STUSAB}`, state: s.STUSAB } : null;
+}
+export async function placeForTown(town: string, st: string): Promise<PlaceT | null> {
+  // First choice: a place-name list with ZIP codes and map points (works from the server).
+  try {
+    const z = await getJson(`https://api.zippopotam.us/us/${st.toLowerCase()}/${encodeURIComponent(town.toLowerCase())}`);
+    const pl = (z?.places || []).filter((x: any) => isFinite(Number(x.latitude)) && isFinite(Number(x.longitude))).slice(0, 12);
+    if (pl.length) {
+      const lat = pl.reduce((a: number, x: any) => a + Number(x.latitude), 0) / pl.length;
+      const lon = pl.reduce((a: number, x: any) => a + Number(x.longitude), 0) / pl.length;
+      const c = await censusCounty(lat, lon);
+      if (c && c.state === st) return { lat, lon, ...c, town, postcode: String(pl[0]["post code"] || "").slice(0, 5) };
+    }
+  } catch { /* try the next way */ }
+  let found: any[] = [];
+  try { found = await getJson(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(town + ", " + st + ", USA")}&format=json&limit=4&addressdetails=1&countrycodes=us`); } catch { return null; }
+  for (const h of found) {
+    if (!["place", "boundary"].includes(h.class) || !isFinite(Number(h.lat)) || !isFinite(Number(h.lon))) continue;
+    const lat = Number(h.lat), lon = Number(h.lon);
+    try {
+      const g = await getJson(`https://geocoding.geo.census.gov/geocoder/geographies/coordinates?x=${lon}&y=${lat}&benchmark=Public_AR_Current&vintage=Current_Current&format=json`);
+      const geo = g?.result?.geographies || {};
+      const co = (geo.Counties || [])[0], s = (geo.States || [])[0];
+      if (!co || !s || s.STUSAB !== st) continue; // must be in the state that was typed
+      let pc = String(h.address?.postcode || "").slice(0, 5);
+      if (!/^\d{5}$/.test(pc)) {
+        try { const rv = await getJson(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&zoom=18&format=json&addressdetails=1`); pc = String(rv?.address?.postcode || "").slice(0, 5); } catch { /* no ZIP is fine */ }
+      }
+      return { lat, lon, areaId: `${s.STUSAB}-${co.STATE}${co.COUNTY}`, name: `${co.NAME}, ${s.STUSAB}`, state: s.STUSAB, town, postcode: /^\d{5}$/.test(pc) ? pc : "" };
+    } catch { /* try the next candidate */ }
+  }
+  return null;
+}
+
 const miles = (a1: number, o1: number, a2: number, o2: number) => {
   const p = Math.PI / 180;
   const h = 0.5 - Math.cos((a2 - a1) * p) / 2 + Math.cos(a1 * p) * Math.cos(a2 * p) * (1 - Math.cos((o2 - o1) * p)) / 2;

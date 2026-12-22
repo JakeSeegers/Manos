@@ -12,6 +12,7 @@ Last updated: 2026-12-21. Written in plain English on purpose.
 - "Call first" cue on cards no person has confirmed. Self-care line after sharing.
 - Add your own resources with tags (stay on the device).
 - State backup list: Michigan and New York.
+- Type a town or city and state (for example "Chelsea, MI") instead of a ZIP. The town is turned into its county. Results are still saved per county.
 
 ## Next: design and access (added 2026-12-21)
 Source: ideas taken from Neukrug, human services text, through Gemini. Not built yet.
@@ -29,6 +30,7 @@ Source: ideas taken from Neukrug, human services text, through Gemini. Not built
    - Write it only where it is true. Wording must be checked for each line before it is shown (988 first).
 
 ## Next: data and trust
+- Save results per town, and search one need on demand in a town (asked about 2026-12-22, not chosen yet).
 - Instructor confirmation in the app: one code per instructor (not one shared code), checklist (called the number, hours right), stamp "Confirmed by name, date". After 6 months it fades to "re-check recommended".
 - More state backup lists. Each entry must be read from an official state site and dated.
 - Rerun the Level 1 test on more counties. Keep general fixes only, no tuning for one town.
