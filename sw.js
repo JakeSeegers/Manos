@@ -2,7 +2,7 @@
    Cache-first app shell so the tool keeps working with no connectivity. */
 'use strict';
 
-const CACHE = 'resource-handoff-v14';
+const CACHE = 'resource-handoff-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -34,7 +34,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   const isApp = url.origin === self.location.origin;
-  const isFont = /api\.fontshare\.com|fonts\.gstatic\.com/.test(url.hostname);
+  const isFont = false; // no outside fonts: nothing is requested from other sites
   if (!isApp && !isFont) return;
 
   // stale-while-revalidate: serve cache immediately, refresh in background

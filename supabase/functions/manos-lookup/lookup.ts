@@ -70,8 +70,13 @@ export async function placeForTown(town: string, st: string): Promise<PlaceT | n
     if (pl.length) {
       const lat = pl.reduce((a: number, x: any) => a + Number(x.latitude), 0) / pl.length;
       const lon = pl.reduce((a: number, x: any) => a + Number(x.longitude), 0) / pl.length;
+      const pc = String(pl[0]["post code"] || "").slice(0, 5);
+      // Use the ZIP's own center point, so a town gets the same government results as its ZIP code would.
+      const zc = /^\d{5}$/.test(pc) ? await zipCenter(pc) : null;
+      const c0 = zc ? await censusCounty(zc.lat, zc.lon) : null;
+      if (zc && c0 && c0.state === st) return { lat: zc.lat, lon: zc.lon, ...c0, town, postcode: pc };
       const c = await censusCounty(lat, lon);
-      if (c && c.state === st) return { lat, lon, ...c, town, postcode: String(pl[0]["post code"] || "").slice(0, 5) };
+      if (c && c.state === st) return { lat, lon, ...c, town, postcode: pc };
     }
   } catch { /* try the next way */ }
   let found: any[] = [];
