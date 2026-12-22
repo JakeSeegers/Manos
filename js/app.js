@@ -512,6 +512,7 @@
         btn.setAttribute('aria-pressed', String(inPkg));
         btn.setAttribute('aria-label', inPkg ? 'Remove from package' : 'Add to package');
         btn.title = inPkg ? 'Remove from package' : 'Add to package';
+        const lab = btn.querySelector('.add-label'); if (lab) lab.textContent = inPkg ? 'Added' : 'Add';
       }
     });
   }
@@ -529,12 +530,12 @@
       '<p class="page-sub">Build a take-home list of local mental health and crisis resources and share it through a private link or QR code. Made for instructors, peer supporters and crisis workers.</p>' +
       (Store.isPersistent() ? '' :
         '<div class="storage-note" role="status">' + I.warn + '<span>Browser storage is unavailable in this preview, so data will not persist after you leave. Open this site in its own browser tab or install it for full offline use.</span></div>') +
+      zipFormHtml() +
       '<ul class="privacy-list" role="list">' +
       '<li>' + I.shield + '<div><strong>No client information, ever</strong><p>No names, diagnoses, or case notes. Only public resource information goes into a package.</p></div></li>' +
       '<li>' + I.users + '<div><strong>Private links</strong><p>Each package link uses a long random code created on this device. No server stores it, and nothing is tracked.</p></div></li>' +
       '<li>' + I.box + '<div><strong>Works offline</strong><p>Once loaded, everything runs on the device — no account, no signal needed.</p></div></li>' +
       '</ul>' +
-      zipFormHtml() +
       '<div class="divider-or" aria-hidden="true">or, for instructors</div>' +
       '<div class="dropzone" id="dropzone">' + I.upload +
       '<p>Upload a resource file for your area<br />(.json)</p>' +
@@ -724,7 +725,6 @@
     const det = 'det-' + cid;
     return (
       '<article class="card' + (inPkg ? ' in-package' : '') + '" data-id="' + esc(r.id) + '" data-testid="card-' + cid + '">' +
-      '<div class="card-top">' +
       '<div class="card-head" role="button" tabindex="0" aria-expanded="false" aria-controls="' + det + '" data-action="expand">' +
       '<h3>' + esc(r.name) + '</h3>' +
       (r.description ? '<p class="desc">' + esc(r.description) + '</p>' : '') +
@@ -734,11 +734,11 @@
       '</div>' +
       '<div class="card-fresh">' + freshHtml(r) + '</div>' +
       '</div>' +
-      '<div class="card-side">' +
-      '<button class="icon-btn add-btn" data-action="toggle-save" aria-pressed="' + inPkg + '" aria-label="' + (inPkg ? 'Remove from package' : 'Add to package') + '" title="' + (inPkg ? 'Remove from package' : 'Add to package') + '" data-testid="button-add-' + cid + '">' + I.plus + I.check + '</button>' +
-      '<button class="icon-btn chev-btn" data-action="expand" aria-expanded="false" aria-controls="' + det + '" aria-label="More details for ' + esc(r.name) + '">' + I.chev + '</button>' +
+      '<div class="card-cta">' +
+      (r.phone ? '<a class="btn btn-call" href="' + telHref(r.phone) + '">' + I.phone + '<span>' + esc(/^text\b/i.test(r.phone) ? r.phone : callLabel(r.phone) + ' ' + r.phone) + '</span></a>' : (r.website ? '<a class="btn btn-call" href="' + esc(r.website) + '" target="_blank" rel="noopener">' + I.globe + '<span>Open website</span></a>' : '')) +
+      '<button class="btn add-btn" data-action="toggle-save" aria-pressed="' + inPkg + '" aria-label="' + (inPkg ? 'Remove from package' : 'Add to package') + '" data-testid="button-add-' + cid + '">' + I.plus + I.check + '<span class="add-label">' + (inPkg ? 'Added' : 'Add') + '</span></button>' +
       '</div>' +
-      '</div>' +
+      '<button class="more-btn chev-btn" data-action="expand" aria-expanded="false" aria-controls="' + det + '" aria-label="More details for ' + esc(r.name) + '"><span>More details</span>' + I.chev + '</button>' +
       '<div class="card-details" id="' + det + '" hidden>' + detailsHtml(r) + '</div>' +
       '</article>'
     );
@@ -1261,7 +1261,7 @@
   function appBaseUrl() { return location.href.split('#')[0].replace(/index\.html$/, ''); }
 
   /* ---------------- live lookup for ZIPs with no hand-made list ---------------- */
-  const APP_VERSION = '1.7.1';
+  const APP_VERSION = '1.8.0';
   const LIVE_URL = 'https://kcsjdgpatoiprgvthdlc.supabase.co/functions/v1/manos-lookup';
   const LIVE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtjc2pkZ3BhdG9pcHJndnRoZGxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzMjYzNzYsImV4cCI6MjA5NTkwMjM3Nn0.1PhXbGVqftqZrJyuThq5ZlpQcKDwVUvRUJKG3W61ig4';
   const LIVE_NOTICE = 'Not confirmed by a person. This list was found automatically from public sources. Call to check before you rely on it.';
@@ -1466,7 +1466,7 @@
   function zipFormHtml() {
     return '<form class="zip-form" id="zip-form" novalidate>' +
       '<label for="zip-input"><strong>Find help near you</strong></label>' +
-      '<div class="zip-row"><input class="text-input" id="zip-input" type="text" inputmode="text" autocomplete="off" autocapitalize="words" maxlength="60" placeholder="ZIP code, or town and state" aria-describedby="zip-msg" data-testid="input-zip" />' +
+      '<div class="zip-row"><input class="text-input" id="zip-input" type="text" inputmode="text" autocomplete="off" autocapitalize="words" maxlength="60" placeholder="ZIP, or town and state" aria-describedby="zip-msg" data-testid="input-zip" />' +
       '<button class="btn btn-primary" type="submit" data-testid="button-zip">Find</button></div>' +
       '<p class="hint" id="zip-msg" role="status">For example: 48118 or Chelsea, MI. Nothing is saved with your name. For an area with no hand-made list, the ZIP or town is sent to our search service to find local help.</p></form>';
   }
